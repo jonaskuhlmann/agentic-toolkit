@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "system": "zephyr-scale | zephyr-squad",
+  "deployment": "cloud | data-center",
+  "jira_project": "ABC",
+  "issue_types": {
+    "test_case": "[test case issue type, or null for Zephyr Scale]",
+    "bug": "Bug"
+  },
+  "link_types": {
+    "tests": "[link type from test case to story]",
+    "bug_of_execution": "[link type from bug to execution, or null]"
+  },
+  "required_fields": {},
+  "step_statuses": {
+    "passed": "[status name]",
+    "failed": "[status name]",
+    "blocked": "[status name]"
+  },
+  "confirmed_by": "[team member]",
+  "confirmed_on": "YYYY-MM-DD"
+}

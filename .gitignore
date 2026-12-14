@@ -2,3 +2,4 @@ node_modules/
 # Release outputs of npm pack / npm run release:pack; never commit them.
 /*.tgz
 /*.tgz.sha256
+.agentic-toolkit/local.json
