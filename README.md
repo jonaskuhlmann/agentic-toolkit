@@ -10,6 +10,13 @@ The package has no dependencies and is not published to the npm registry:
 tarball. Apart from fetching the package, network access is limited to the Git
 repositories you name (see [Repositories](#repositories)).
 
+> **Origin:** this framework is extracted from
+> [HumanLayer](https://github.com/humanlayer/humanlayer) (Copyright 2025-2026
+> QueryTale, Inc. d/b/a HumanLayer, Apache License 2.0). Its task workflow
+> (research, plan, implement) and agent roles were taken from there and adapted
+> into a standalone, host-independent package. This project is not affiliated
+> with or endorsed by HumanLayer. See [License](#license).
+
 ## Requirements
 
 - Node.js 22 or newer, with `npm` and `npx`.
@@ -1014,3 +1021,9 @@ and push a matching tag (`git tag v<version> && git push origin v<version>`).
 
 Licensed under the [Apache License, Version 2.0](LICENSE). See
 [NOTICE](NOTICE).
+
+The toolkit is extracted from [HumanLayer](https://github.com/humanlayer/humanlayer),
+Copyright 2025-2026 QueryTale, Inc. d/b/a HumanLayer, also licensed under the
+Apache License, Version 2.0. The workflows and agent roles were modified:
+restructured as portable skills, extended and generated for several hosts. The
+attribution from HumanLayer's NOTICE is kept in [NOTICE](NOTICE).

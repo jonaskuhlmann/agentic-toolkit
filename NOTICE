@@ -3,3 +3,16 @@ Copyright 2026 Jonas Kuhlmann
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full license text.
+
+This product is extracted from HumanLayer
+(https://github.com/humanlayer/humanlayer) and contains modified work from it.
+Attribution notice of the original work:
+
+  HumanLayer
+  Copyright 2025-2026 QueryTale, Inc. d/b/a HumanLayer
+
+  Licensed under the Apache License, Version 2.0.
+
+Changes: the task workflows and agent roles were restructured as portable
+skills, extended, and generated for Claude Code, Copilot in VS Code and
+Codex CLI.
