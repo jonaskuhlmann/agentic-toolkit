@@ -1,6 +1,7 @@
 ---
 name: "implementation-reviewer"
 description: "Compares implementation against plan files to identify deviations, surprises, and differences for PR descriptions. Use when generating PR descriptions for PRs that have associated plan files."
+tools: "Read, Grep, Glob, Bash, Skill"
 model: "sonnet"
 ---
 

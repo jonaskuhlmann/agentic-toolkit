@@ -21,6 +21,8 @@
 
 Publication status: {local draft only, unavailable/failed, or verified authorized update with actual PR URL}. No push, PR update, or merge is implied by saving locally.
 
+{Only for a verified PR with authorized remote inspection:} Waiting 5 minutes, then checking for merge conflicts and watching CI checks until they pass.
+
 ---
 
 You can view the full document here: [pr-description.md](tasks/{task-slug}/pr-description.md)

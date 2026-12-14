@@ -16,27 +16,27 @@
     },
     ".claude/agents/codebase-analyzer.md": {
       "profile_id": "claude-code",
-      "output_sha256": "6d4fa77156e8c47faf3c838e426f00c2592e6953576a4e12dcc9422a7dd60899"
+      "output_sha256": "397078f460e647ac213ca9c7bffe9cfbfdde20e472c73989fdf9f50ab2d4c61e"
     },
     ".claude/agents/codebase-locator.md": {
       "profile_id": "claude-code",
-      "output_sha256": "ec18aefebacac63e64588b86aa0c2cfb8756b7dd5bff023ca42add4ec6397369"
+      "output_sha256": "1e6b6ccb9637a25b7be1b15e39e464c8e21de8919a9cdbb607832c31b4a53d2a"
     },
     ".claude/agents/codebase-pattern-finder.md": {
       "profile_id": "claude-code",
-      "output_sha256": "a5b0e1a5d4bfca4f75120a81f10352e90e6fbe1e1e394147814611f5aa25ff75"
+      "output_sha256": "d076ff6afa23670881a72a3917d9466534eb1d5858da11d011e645e2141b398f"
     },
     ".claude/agents/implementation-reviewer.md": {
       "profile_id": "claude-code",
-      "output_sha256": "0e647ed5cb052e7348cc3bbab602175d2abf6605ea714c57e09ef7a70833fc55"
+      "output_sha256": "98c2d4db42ea75ee6dd006869f40f7dd09000f4cbac059522a12725389b4920e"
     },
     ".claude/agents/implementer-agent.md": {
       "profile_id": "claude-code",
-      "output_sha256": "a9535de33dbfa79352848d1da72027dee6e22df9ec3415277c49f8f4ee5e4363"
+      "output_sha256": "aad33b3266cf1b194002d8d5d4a8ec70ded5de57817b8eb88f421743b3ccd647"
     },
     ".claude/agents/web-search-researcher.md": {
       "profile_id": "claude-code",
-      "output_sha256": "d023b51599fbdf19a5452c6ede5ec66b19f41655c4dcec924ff29449cb2a8338"
+      "output_sha256": "5696baf9424839205197caee70409297203edadee83ecd27fd511cc3011a8421"
     },
     ".claude/skills/ci-commit/SKILL.md": {
       "profile_id": "claude-code",
@@ -92,7 +92,7 @@
     },
     ".claude/skills/create-prd/references/prd_final_answer_resolved.md": {
       "profile_id": "claude-code",
-      "output_sha256": "1680e7b2e9b8fc8dfe0325e695e7125b29bfebf762a435e097f8a77fdaa78e9d"
+      "output_sha256": "567f0010be2c93888c1e3fc9814d6f5653907660423068994b1022fed3840a5d"
     },
     ".claude/skills/create-prd/references/prd_template.md": {
       "profile_id": "claude-code",
@@ -154,19 +154,19 @@
       "profile_id": "claude-code",
       "output_sha256": "33db2a148eaeb386076f0559dd428da86baf66acf447e3041cb8ffe5f4baaf7a"
     },
-    ".claude/skills/create-tdd/SKILL.md": {
+    ".claude/skills/create-tech-design/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "b5d1ff8c6d27478cdcec31e0097a9c6eeb3d2db4c9d4ed6c973ce2e532dd1d4d"
+      "output_sha256": "203a7a397270a8dbc29af0dc49f401113380aac6086670c060d50b5159c71bf5"
     },
-    ".claude/skills/create-tdd/references/artifact_template.html": {
+    ".claude/skills/create-tech-design/references/artifact_template.html": {
       "profile_id": "claude-code",
       "output_sha256": "557166e57254cfe7b7d8e08d3be32b5373dd83e86bc59cf3221dee1c8b4ceb17"
     },
-    ".claude/skills/create-tdd/references/tdd_final_answer_resolved.md": {
+    ".claude/skills/create-tech-design/references/tech_design_final_answer_resolved.md": {
       "profile_id": "claude-code",
       "output_sha256": "201fd5b76b43e84a47abd107a5de3b62cfba8df187663ff4f2729b086f7b8479"
     },
-    ".claude/skills/create-tdd/references/tdd_template.md": {
+    ".claude/skills/create-tech-design/references/tech_design_template.md": {
       "profile_id": "claude-code",
       "output_sha256": "0d2a9a7d2acece4a500de9d24635096f3df7615942538b032425455949c56715"
     },
@@ -200,11 +200,11 @@
     },
     ".claude/skills/describe-pr/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "80dacdfbc4763beff69b091c2398e23ea8db755998bfd9dd35bcc8ae5792021c"
+      "output_sha256": "e991fffeacbe329135192e7e8f768af5fc9a37db193d9f5b1a98ea8df251d1ef"
     },
     ".claude/skills/describe-pr/references/describe_pr_final_answer.md": {
       "profile_id": "claude-code",
-      "output_sha256": "bd337ba09750951cb7e48574966e6fc82098a619553fa966abb670c20472fe55"
+      "output_sha256": "e075d4641541ea1ddf0230244b9fcf8234eed5c35bc7536940dca97abc2f11e6"
     },
     ".claude/skills/describe-pr/references/pr_description_template.md": {
       "profile_id": "claude-code",
@@ -272,7 +272,7 @@
     },
     ".claude/skills/iterate-prd/references/prd_final_answer_resolved.md": {
       "profile_id": "claude-code",
-      "output_sha256": "1680e7b2e9b8fc8dfe0325e695e7125b29bfebf762a435e097f8a77fdaa78e9d"
+      "output_sha256": "567f0010be2c93888c1e3fc9814d6f5653907660423068994b1022fed3840a5d"
     },
     ".claude/skills/iterate-research-questions/SKILL.md": {
       "profile_id": "claude-code",
@@ -302,15 +302,15 @@
       "profile_id": "claude-code",
       "output_sha256": "1cf35b28668207a8764900db7e85eb4e55c057bfe1a407b23e729f7702d60771"
     },
-    ".claude/skills/iterate-tdd/SKILL.md": {
+    ".claude/skills/iterate-tech-design/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "fc664694c7fbf585a719c7c1f16a404f8d4bd4dcdf50d5412b88605b75f125cf"
+      "output_sha256": "01825807faeda7185fde69478d74c853a5cbf63d51d484084ef6a9e9ed6fd5c9"
     },
-    ".claude/skills/iterate-tdd/references/artifact_template.html": {
+    ".claude/skills/iterate-tech-design/references/artifact_template.html": {
       "profile_id": "claude-code",
       "output_sha256": "557166e57254cfe7b7d8e08d3be32b5373dd83e86bc59cf3221dee1c8b4ceb17"
     },
-    ".claude/skills/iterate-tdd/references/tdd_final_answer_resolved.md": {
+    ".claude/skills/iterate-tech-design/references/tech_design_final_answer_resolved.md": {
       "profile_id": "claude-code",
       "output_sha256": "201fd5b76b43e84a47abd107a5de3b62cfba8df187663ff4f2729b086f7b8479"
     },

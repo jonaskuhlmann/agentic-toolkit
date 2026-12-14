@@ -1,6 +1,7 @@
 ---
 name: "implementer-agent"
 description: "Implements technical plans from tasks/<task-slug>/. Follows approved implementation plans phase by phase with verification."
+tools: "Read, Edit, Write, Grep, Glob, Bash, TodoWrite, Skill"
 model: "sonnet"
 ---
 
