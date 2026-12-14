@@ -1,0 +1,145 @@
+# Verification
+
+Run every check from the `toolkit/` directory. They need Node.js 22 or later,
+npm and Git, and no network: remotes in the tests are local bare repositories,
+npm runs offline with an isolated cache and without its update check.
+
+```text
+npm test
+npm pack --dry-run
+npm run release:pack -- --pack-destination /path/outside/the/repository
+```
+
+`npm test` runs `node --test`. The suites under `test/` cover:
+
+- `generate.test.mjs`: generated skills and roles for all three hosts against
+  `test/fixtures/baseline-manifest.json`, the SHA-256 of every file the former
+  Python CLI generated at revision `9c865d9`. Only the `SKILL.md` of the skills
+  in `EXPECTED_DEVIATIONS` may differ, and each listed one must differ; the two
+  removed `describe-pr` walkthrough assets are named in `REMOVED_FILES`.
+  Skills added after the baseline are named in `ADDED_SKILLS`; they must be
+  registered in every profile, have no baseline files, and are added to the
+  expected file set from `core/skills`. The baseline counts are 72 files for
+  the default selection and 73 with `setup-worktree` (the CLI default); the
+  expected counts add the files of the added skills. The Claude Code roles in
+  `EXPECTED_ROLE_DEVIATIONS` differ from the baseline only by their added
+  `model` line; without it they match byte for byte. Every other file,
+  including all references and the Copilot and Codex roles, stays
+  byte-identical. The model tiers are checked as well: the tier vocabulary
+  `fast` and `standard`, the tier each core role declares, rejection of
+  unknown metadata keys and tiers, `model_tiers` only in the Claude Code
+  profile, rejection of partial, extra-key, empty or non-string maps, and no
+  `model` line for a role without a tier. Also determinism and rejection of
+  unknown hosts, unknown optional skills and output directories inside the
+  target or toolkit.
+- `test-flow-skills.test.mjs`: the BA test flow skills are registered as
+  default skills in every host profile, their frontmatter `name` matches the
+  folder, their reference links resolve and every reference file is linked,
+  and the test plan template keeps the sections and case keys that later
+  steps parse. Every test-management adapter declares each contract
+  operation exactly once with an availability of `available`, `unavailable`
+  or `unverified`, the config template is valid JSON with exactly the keys
+  the contract documents, and the skill names the required transfer
+  operations and the `Zephyr Sync` line format. The test run template keeps
+  its frontmatter keys (including `retest_of`), sections, results table
+  columns and `Bugs` item format, `run-acceptance` names the run operations
+  and `create_and_link_bug`, the `Zephyr Sync` line format it parses, the
+  evidence path, the `Bugs` statuses it writes and the retest fields, and its
+  copies of the shared
+  test-management references are byte-identical to those of
+  `create-test-plan`.
+- `managed-state.test.mjs` and `cli.test.mjs`: preview, operation
+  authorization, hash-bound diff and deletion approval, local-edit conflicts,
+  unsafe paths, malformed or symlinked records, ignore verification of
+  `local.json`, readable output, and one-round toolkit updates.
+- `preview.test.mjs`: unified-diff hunk order against recorded fixtures.
+- `worktree-config.test.mjs` and `worktree-script.test.mjs`: the four worktree
+  locations, bootstrap detection and confirmation, `--worktree-copy`,
+  `--worktree-command`, `--no-worktree`, and the installed `worktree.mjs`
+  (branch reuse, path-exists stop, no overwrite, `--dry-run`, `--from`, task
+  directory, `--list-stale`).
+- `workspace-config.test.mjs` and `workspace-script.test.mjs`: team workspace
+  setup, repository validation, clone and fast-forward sync, stops on dirty,
+  other-branch or diverged clones, `refs.lock` and `status`.
+- `target-state.test.mjs`: classification of the setup path (missing, empty
+  folder, folder with files, inside a repository, installation from the
+  Primary Repository, a subfolder or a Workspace Root with one or several
+  candidates).
+- `structure.test.mjs`: the structure step for both modes: folders, `git init -b main` in
+  `repos/<name>/` or in the target, no repository at the Workspace Root, cancel
+  without writes, mandatory Primary Repository name, non-empty folders kept
+  unchanged, a repository target that proposes `single`, the clone of the
+  Primary Repository and an unreachable Primary Repository URL (AC-01–AC-03,
+  AC-06–AC-08, AC-15).
+- `e2e-flow.test.mjs`: the flow after stage 1: bootstrap detection in the
+  cloned checkout, the remote default branch and `--primary-repo URL#BRANCH`,
+  the first commit (only for repositories created in the run; one commit after
+  which `worktree.mjs` works), further repositories without toolkit files, a
+  failing further repository with exit status 1, the URL-only repository loop
+  with the `main` fallback, and the next steps (AC-04, AC-05, AC-09–AC-11,
+  AC-15, AC-16).
+- `join.test.mjs`: joining through the Primary Repository URL, cloning every
+  listed repository and writing only personal settings and `INDEX.md`, the
+  rename of a fresh clone to the single listed own repository, and the stops
+  when that folder is taken or no own entry matches (AC-12).
+- `rerun.test.mjs`: the rerun menu from the Primary Repository, a subfolder and
+  the Workspace Root, the selection between several candidates, add and remove
+  with `workspace.json` diffs (clones stay), sync, settings, a host switch with
+  one summary confirmation (emptied folders removed, user files kept, a locally
+  modified managed file stops it), exit, the reduced
+  menu of a single-repository installation, flags that skip the menu, and the
+  progress header (AC-13, AC-14). A rerun on an installation without `model`
+  lines updates every unmodified Claude Code role to its mapped model, and a
+  locally edited role stops it with a conflict.
+- `compat.test.mjs`: targets set up by the 1.0.0 installer, extracted from the
+  branch `main` with `git archive` into a temporary directory, update without
+  migration and keep `workspace.json` and `local.json`; every 1.0.0 flag is
+  accepted (AC-21). It needs the local branch `main`.
+- `ui.test.mjs`: the prompt layer on a virtual terminal (arrow keys, shortcut
+  keys, multi-select with Space, text input, Ctrl+C restoring raw mode and the
+  cursor, `NO_COLOR`), boxes clamped to the terminal width without losing
+  characters, spinner cancellation and terminated child processes, the plain
+  fallback without a TTY, and pseudo-terminal tests of the CLI (AC-19, AC-20 in
+  part).
+- `pack.test.mjs`: package identity (`private`, `UNLICENSED`, Node `>=22`, no
+  dependencies) and `npm pack --dry-run` equal to the `files` allow-list.
+- `npx-setup.test.mjs`: `npx --yes --offline ./agentic-toolkit-<version>.tgz`
+  setup in a fresh Git repository writes `managed.json` with `toolkit_version`;
+  from a missing path in workspace mode with flags only, it previews stage 1
+  without writes, then creates the Workspace Root, the Primary Repository with
+  its first commit and `INDEX.md`, with plain output and no ANSI codes (AC-22).
+- `release-pack.test.mjs`: `npm run release:pack` writes the tarball and a
+  matching `sha256sum` line only to the given destination.
+
+`release:pack` builds `agentic-toolkit-<version>.tgz` and
+`agentic-toolkit-<version>.tgz.sha256`; verify with `sha256sum -c`. It never
+publishes, uploads or sends anything. A customer release is a separate gate:
+the exact version or hash, included material and recipients need explicit
+approval.
+
+Release 1.3.0 changes behavior that earlier checks pinned: the default primary
+role, the setup transcript wording, the `--workspace-repo` default role, the
+`task.mjs start` session location and the join role question. The tests
+assert the new behavior; the breaking changes are listed in the README under
+Release Notes.
+
+Markdown changes are checked with the repository's markdownlint diagnostics, and
+`git diff --check` must be clean.
+
+The pseudo-terminal smoke test runs the CLI through util-linux
+`script -qec` and drives it with key sequences: arrow-key host selection under
+`NO_COLOR` (no color codes), `Ctrl+C` before approval (no writes, cursor
+restored), and `Ctrl+C` while a spinner runs: during the default-branch query
+and during the workspace sync, with a `git` wrapper on `PATH` that hangs, the
+CLI exits with status 2, names what is done, and the hanging process is
+terminated. The sync test also sees a repository line before the sync ends. It runs on Linux only and is skipped with a visible reason when
+util-linux `script` is missing. It checks behavior, not the look in a real
+terminal emulator. Interactive flows beyond it are covered by the virtual
+terminal and by piped plain-text runs. Still manual: a full interactive run
+from the tarball against a missing path in a real terminal, and a join run on
+a second folder.
+
+These checks establish file formats, local CLI behavior and the delivery path on
+Linux. They do not prove native host discovery, role delegation or runtime
+execution, and Windows and macOS are untested. See
+[host compatibility](host-compatibility.md) for per-host evidence and limits.

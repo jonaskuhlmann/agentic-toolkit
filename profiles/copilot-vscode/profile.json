@@ -1,0 +1,67 @@
+{
+  "id": "copilot-vscode",
+  "skills_dir": ".github/skills",
+  "roles_dir": ".github/agents",
+  "worktrees_dir": ".github",
+  "role_format": "copilot-agent",
+  "skills": [
+    {
+      "name": "create-task",
+      "source": "core/skills/create-task"
+    },
+    {
+      "name": "setup",
+      "source": "core/skills/setup"
+    },
+    {"name": "show-me", "source": "core/skills/show-me"},
+    {"name": "configure-workspaces", "source": "core/skills/configure-workspaces"},
+    {"name": "create-research-questions", "source": "core/skills/create-research-questions"},
+    {"name": "iterate-research-questions", "source": "core/skills/iterate-research-questions"},
+    {"name": "create-research", "source": "core/skills/create-research"},
+    {"name": "iterate-research", "source": "core/skills/iterate-research"},
+    {"name": "create-prd", "source": "core/skills/create-prd"},
+    {"name": "iterate-prd", "source": "core/skills/iterate-prd"},
+    {"name": "create-design-discussion", "source": "core/skills/create-design-discussion"},
+    {"name": "iterate-design-discussion", "source": "core/skills/iterate-design-discussion"},
+    {"name": "create-tdd", "source": "core/skills/create-tdd"},
+    {"name": "iterate-tdd", "source": "core/skills/iterate-tdd"},
+    {"name": "create-test-plan", "source": "core/skills/create-test-plan"},
+    {"name": "run-acceptance", "source": "core/skills/run-acceptance"},
+    {"name": "create-structure-outline", "source": "core/skills/create-structure-outline"},
+    {"name": "iterate-structure-outline", "source": "core/skills/iterate-structure-outline"},
+    {"name": "create-plan", "source": "core/skills/create-plan"},
+    {"name": "iterate-plan", "source": "core/skills/iterate-plan"},
+    {"name": "implement-plan", "source": "core/skills/implement-plan"},
+    {"name": "implement-outline", "source": "core/skills/implement-outline"},
+    {"name": "iterate-implementation", "source": "core/skills/iterate-implementation"},
+    {"name": "review-artifact-comments", "source": "core/skills/review-artifact-comments"},
+    {"name": "ci-commit", "source": "core/skills/ci-commit"},
+    {"name": "describe-pr", "source": "core/skills/describe-pr"}
+  ],
+  "optional_skills": [
+    {"name": "setup-worktree", "source": "core/skills/setup-worktree"}
+  ],
+  "roles": [
+    {"name": "codebase-analyzer", "source": "core/agents/codebase-analyzer.md"},
+    {"name": "codebase-locator", "source": "core/agents/codebase-locator.md"},
+    {"name": "codebase-pattern-finder", "source": "core/agents/codebase-pattern-finder.md"},
+    {"name": "implementation-reviewer", "source": "core/agents/implementation-reviewer.md"},
+    {"name": "implementer-agent", "source": "core/agents/implementer-agent.md"},
+    {"name": "web-search-researcher", "source": "core/agents/web-search-researcher.md"}
+  ],
+  "format_evidence": [
+    {
+      "url": "https://code.visualstudio.com/docs/agent-customization/agent-skills",
+      "section": "Skill locations; SKILL.md file format",
+      "verified_on": "2026-11-09",
+      "access_limits": "Official documentation fetched read-only on this date; documented format and discovery only, no VS Code host runtime test."
+    },
+    {
+      "url": "https://code.visualstudio.com/docs/agent-customization/custom-agents",
+      "section": "Configure custom agents; file locations",
+      "verified_on": "2026-11-09",
+      "access_limits": "Official documentation fetched read-only on this date for the workspace custom-agent directory and file format. Format only; no role runtime claim."
+    }
+  ],
+  "runtime_tested": false
+}

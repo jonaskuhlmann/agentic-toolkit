@@ -1,0 +1,62 @@
+{
+  "id": "claude-code",
+  "skills_dir": ".claude/skills",
+  "roles_dir": ".claude/agents",
+  "worktrees_dir": ".claude",
+  "role_format": "claude-agent",
+  "model_tiers": {"fast": "haiku", "standard": "sonnet"},
+  "skills": [
+    {"name": "create-task", "source": "core/skills/create-task"},
+    {"name": "setup", "source": "core/skills/setup"},
+    {"name": "show-me", "source": "core/skills/show-me"},
+    {"name": "configure-workspaces", "source": "core/skills/configure-workspaces"},
+    {"name": "create-research-questions", "source": "core/skills/create-research-questions"},
+    {"name": "iterate-research-questions", "source": "core/skills/iterate-research-questions"},
+    {"name": "create-research", "source": "core/skills/create-research"},
+    {"name": "iterate-research", "source": "core/skills/iterate-research"},
+    {"name": "create-prd", "source": "core/skills/create-prd"},
+    {"name": "iterate-prd", "source": "core/skills/iterate-prd"},
+    {"name": "create-design-discussion", "source": "core/skills/create-design-discussion"},
+    {"name": "iterate-design-discussion", "source": "core/skills/iterate-design-discussion"},
+    {"name": "create-tdd", "source": "core/skills/create-tdd"},
+    {"name": "iterate-tdd", "source": "core/skills/iterate-tdd"},
+    {"name": "create-test-plan", "source": "core/skills/create-test-plan"},
+    {"name": "run-acceptance", "source": "core/skills/run-acceptance"},
+    {"name": "create-structure-outline", "source": "core/skills/create-structure-outline"},
+    {"name": "iterate-structure-outline", "source": "core/skills/iterate-structure-outline"},
+    {"name": "create-plan", "source": "core/skills/create-plan"},
+    {"name": "iterate-plan", "source": "core/skills/iterate-plan"},
+    {"name": "implement-plan", "source": "core/skills/implement-plan"},
+    {"name": "implement-outline", "source": "core/skills/implement-outline"},
+    {"name": "iterate-implementation", "source": "core/skills/iterate-implementation"},
+    {"name": "review-artifact-comments", "source": "core/skills/review-artifact-comments"},
+    {"name": "ci-commit", "source": "core/skills/ci-commit"},
+    {"name": "describe-pr", "source": "core/skills/describe-pr"}
+  ],
+  "optional_skills": [
+    {"name": "setup-worktree", "source": "core/skills/setup-worktree"}
+  ],
+  "roles": [
+    {"name": "codebase-analyzer", "source": "core/agents/codebase-analyzer.md"},
+    {"name": "codebase-locator", "source": "core/agents/codebase-locator.md"},
+    {"name": "codebase-pattern-finder", "source": "core/agents/codebase-pattern-finder.md"},
+    {"name": "implementation-reviewer", "source": "core/agents/implementation-reviewer.md"},
+    {"name": "implementer-agent", "source": "core/agents/implementer-agent.md"},
+    {"name": "web-search-researcher", "source": "core/agents/web-search-researcher.md"}
+  ],
+  "format_evidence": [
+    {
+      "url": "https://code.claude.com/docs/en/skills",
+      "section": "Choose where to save the skill; Write SKILL.md",
+      "verified_on": "2026-11-09",
+      "access_limits": "Official Claude Code documentation fetched read-only; project skills use .claude/skills/<name>/SKILL.md with name and description frontmatter. Format only; no host runtime test."
+    },
+    {
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "section": "Choose the subagent scope; Write subagent files; Frontmatter reference; Choose a model",
+      "verified_on": "2026-11-23",
+      "access_limits": "Official Claude Code documentation fetched read-only; project subagents use Markdown files under .claude/agents/ with YAML frontmatter. The optional model field accepts the aliases haiku, sonnet, opus, a full model ID, or inherit; omitted means the parent model. An Agent tool call model parameter, CLAUDE_CODE_SUBAGENT_MODEL_FORCE, and availableModels allowlists can override it. Format only; no delegation or host runtime test."
+    }
+  ],
+  "runtime_tested": false
+}

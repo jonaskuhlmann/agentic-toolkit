@@ -1,0 +1,61 @@
+{
+  "id": "codex-cli",
+  "skills_dir": ".agents/skills",
+  "roles_dir": ".codex/agents",
+  "worktrees_dir": ".codex",
+  "role_format": "codex-toml",
+  "skills": [
+    {"name": "create-task", "source": "core/skills/create-task"},
+    {"name": "setup", "source": "core/skills/setup"},
+    {"name": "show-me", "source": "core/skills/show-me"},
+    {"name": "configure-workspaces", "source": "core/skills/configure-workspaces"},
+    {"name": "create-research-questions", "source": "core/skills/create-research-questions"},
+    {"name": "iterate-research-questions", "source": "core/skills/iterate-research-questions"},
+    {"name": "create-research", "source": "core/skills/create-research"},
+    {"name": "iterate-research", "source": "core/skills/iterate-research"},
+    {"name": "create-prd", "source": "core/skills/create-prd"},
+    {"name": "iterate-prd", "source": "core/skills/iterate-prd"},
+    {"name": "create-design-discussion", "source": "core/skills/create-design-discussion"},
+    {"name": "iterate-design-discussion", "source": "core/skills/iterate-design-discussion"},
+    {"name": "create-tdd", "source": "core/skills/create-tdd"},
+    {"name": "iterate-tdd", "source": "core/skills/iterate-tdd"},
+    {"name": "create-test-plan", "source": "core/skills/create-test-plan"},
+    {"name": "run-acceptance", "source": "core/skills/run-acceptance"},
+    {"name": "create-structure-outline", "source": "core/skills/create-structure-outline"},
+    {"name": "iterate-structure-outline", "source": "core/skills/iterate-structure-outline"},
+    {"name": "create-plan", "source": "core/skills/create-plan"},
+    {"name": "iterate-plan", "source": "core/skills/iterate-plan"},
+    {"name": "implement-plan", "source": "core/skills/implement-plan"},
+    {"name": "implement-outline", "source": "core/skills/implement-outline"},
+    {"name": "iterate-implementation", "source": "core/skills/iterate-implementation"},
+    {"name": "review-artifact-comments", "source": "core/skills/review-artifact-comments"},
+    {"name": "ci-commit", "source": "core/skills/ci-commit"},
+    {"name": "describe-pr", "source": "core/skills/describe-pr"}
+  ],
+  "optional_skills": [
+    {"name": "setup-worktree", "source": "core/skills/setup-worktree"}
+  ],
+  "roles": [
+    {"name": "codebase-analyzer", "source": "core/agents/codebase-analyzer.md"},
+    {"name": "codebase-locator", "source": "core/agents/codebase-locator.md"},
+    {"name": "codebase-pattern-finder", "source": "core/agents/codebase-pattern-finder.md"},
+    {"name": "implementation-reviewer", "source": "core/agents/implementation-reviewer.md"},
+    {"name": "implementer-agent", "source": "core/agents/implementer-agent.md"},
+    {"name": "web-search-researcher", "source": "core/agents/web-search-researcher.md"}
+  ],
+  "format_evidence": [
+    {
+      "url": "https://learn.chatgpt.com/docs/build-skills",
+      "section": "Where Codex loads local skills; SKILL.md metadata",
+      "verified_on": "2026-11-09",
+      "access_limits": "Official OpenAI Codex documentation fetched read-only after developers.openai.com/codex/skills/ redirected here; repository skills load from .agents/skills and require name/description metadata. Format only; no Codex CLI runtime test."
+    },
+    {
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/subagents",
+      "section": "Define custom agents; Project-scoped agents; Custom agent file format",
+      "verified_on": "2026-11-09",
+      "access_limits": "Official OpenAI Codex documentation fetched read-only after developers.openai.com/codex/subagents/ redirected here; project custom agents use .codex/agents/<name>.toml with name, description, and developer_instructions. Format only; no delegation or Codex CLI runtime test."
+    }
+  ],
+  "runtime_tested": false
+}
