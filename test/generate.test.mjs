@@ -11,12 +11,52 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { MODEL_TIERS, pyJsonDumps, renderRole, roleContent, roleExtension } from "../lib/roles.mjs";
+import { MODEL_TIERS, TOOL_GROUPS, pyJsonDumps, renderRole, roleContent, roleExtension } from "../lib/roles.mjs";
 import { ProfileError, collectOutputs, loadProfile } from "../lib/profiles.mjs";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const BIN = join(TOOLKIT, "bin", "agentic-toolkit.mjs");
-const MANIFEST = JSON.parse(readFileSync(new URL("./fixtures/baseline-manifest.json", import.meta.url), "utf8"));
+// Skills renamed after the baseline, with their renamed files. The baseline keys
+// are translated to the new paths, so unchanged files of a renamed skill stay
+// byte-identical to the baseline. create-tdd and iterate-tdd follow HumanLayer's
+// create-tech-design and iterate-tech-design names; task artifacts keep the
+// NN-tdd- file name and the design-tdd type.
+const RENAMED_SKILLS = {
+  "create-tdd": {
+    name: "create-tech-design",
+    files: {
+      "references/tdd_template.md": "references/tech_design_template.md",
+      "references/tdd_final_answer_resolved.md": "references/tech_design_final_answer_resolved.md",
+    },
+  },
+  "iterate-tdd": {
+    name: "iterate-tech-design",
+    files: { "references/tdd_final_answer_resolved.md": "references/tech_design_final_answer_resolved.md" },
+  },
+};
+
+/** The current path of a baseline output path, after the skill renames. */
+function renamedBaselinePath(skillsDir, path) {
+  for (const [old, { name, files }] of Object.entries(RENAMED_SKILLS)) {
+    const prefix = `${skillsDir}/${old}/`;
+    if (path.startsWith(prefix)) {
+      const relative = path.slice(prefix.length);
+      return `${skillsDir}/${name}/${files[relative] ?? relative}`;
+    }
+  }
+  return path;
+}
+
+const RAW_MANIFEST = JSON.parse(readFileSync(new URL("./fixtures/baseline-manifest.json", import.meta.url), "utf8"));
+const MANIFEST = Object.fromEntries(
+  Object.entries(RAW_MANIFEST).map(([host, variants]) => {
+    const skillsDir = JSON.parse(readFileSync(new URL(`../profiles/${host}/profile.json`, import.meta.url), "utf8")).skills_dir;
+    return [host, Object.fromEntries(Object.entries(variants).map(([variant, entries]) => [
+      variant,
+      Object.fromEntries(Object.entries(entries).map(([path, hash]) => [renamedBaselinePath(skillsDir, path), hash])),
+    ]))];
+  }),
+);
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
 const VARIANTS = { default: [], optional: ["setup-worktree"] };
 // CLI selections (Phase 3 amendment): the worktree workflow is part of the CLI
@@ -47,9 +87,9 @@ const EXPECTED_DEVIATIONS = [
   "create-task", "create-research", "create-research-questions",
   "describe-pr",
   "ci-commit", "create-design-discussion", "create-prd", "create-structure-outline",
-  "create-tdd", "implement-outline", "implement-plan", "iterate-design-discussion",
+  "create-tech-design", "implement-outline", "implement-plan", "iterate-design-discussion",
   "iterate-implementation", "iterate-prd", "iterate-research",
-  "iterate-research-questions", "iterate-structure-outline", "iterate-tdd",
+  "iterate-research-questions", "iterate-structure-outline", "iterate-tech-design",
   "review-artifact-comments",
 ];
 
@@ -59,9 +99,15 @@ const EXPECTED_DEVIATIONS = [
 // tasks/<slug>/status.json, so the task template drops its status: key.
 // Structure outline Phase 5: in a documentation workspace each plan phase names its
 // code repositories and their verification commands (Repositories: / Verification:).
+// Skill rename (create-tdd to create-tech-design): the PRD final answers name the
+// next skill as /create-tech-design. describe-pr update from HumanLayer: the final
+// answer announces the CI watch (step 8) for a verified, authorized PR.
 const CHANGED_REFERENCES = [
   "create-task/references/task_template.md",
   "create-plan/references/plan_template.md",
+  "create-prd/references/prd_final_answer_resolved.md",
+  "iterate-prd/references/prd_final_answer_resolved.md",
+  "describe-pr/references/describe_pr_final_answer.md",
 ];
 
 // Baseline files intentionally no longer generated (PRD R11, addendum A1): the
@@ -102,11 +148,12 @@ function roleDeviationPaths(host) {
 }
 
 /** A generated Markdown role file without its model frontmatter line. */
+// Strips the model and tools lines the claude-code profile adds to role frontmatter.
 function withoutModelLine(content) {
   const text = content.toString("utf8");
   const end = text.indexOf("\n---\n", 4);
   assert.ok(text.startsWith("---\n") && end > 0, "role file has no frontmatter");
-  const frontmatter = text.slice(0, end + 1).split("\n").filter((line) => !line.startsWith("model: "));
+  const frontmatter = text.slice(0, end + 1).split("\n").filter((line) => !line.startsWith("model: ") && !line.startsWith("tools: "));
   return Buffer.from(frontmatter.join("\n") + text.slice(end + 1), "utf8");
 }
 
@@ -274,7 +321,7 @@ describe("baseline manifest equality", () => {
     }
   });
 
-  test("every listed role deviation differs from the baseline only by its model line", () => {
+  test("every listed role deviation differs from the baseline only by its model and tools lines", () => {
     for (const host of HOSTS) {
       const outputs = collectOutputs(loadProfile(host), VARIANTS.optional);
       for (const path of roleDeviationPaths(host).filter((item) => !EXPECTED_ROLE_BODY_CHANGES.some((name) => item.includes(`/${name}.`)))) {
@@ -282,7 +329,7 @@ describe("baseline manifest equality", () => {
         const content = outputs.get(path);
         assert.notEqual(sha256(content), MANIFEST[host].optional[path], `${host}: ${path} is listed as a deviation but matches the baseline`);
         assert.match(content.toString("utf8"), /^---\n(?:.*\n)*model: "[^"\n]+"\n---\n/, `${host}: ${path} has no model line`);
-        assert.equal(sha256(withoutModelLine(content)), MANIFEST[host].optional[path], `${host}: ${path} differs beyond its model line`);
+        assert.equal(sha256(withoutModelLine(content)), MANIFEST[host].optional[path], `${host}: ${path} differs beyond its model and tools lines`);
       }
     }
   });
@@ -427,6 +474,58 @@ describe("Python compatibility helpers", () => {
   });
 });
 
+describe("tool access", () => {
+  const role = (extra) => `---\nname: "role"\ndescription: "d"\n${extra}---\n\nbody\n`;
+
+  test("the tool group vocabulary", () => {
+    assert.deepEqual([...TOOL_GROUPS].sort(), ["edit", "read", "search", "shell", "skill", "todo", "web"]);
+  });
+
+  test("roleContent returns the declared tool groups in order", () => {
+    assert.deepEqual(roleContent(role('tool_access: ["shell", "read"]\n'), "role"), ["d", "body\n", null, ["shell", "read"]]);
+  });
+
+  test("roleContent rejects unknown, duplicate, empty and non-list tool access", () => {
+    for (const value of ['["write"]', '["read", "read"]', "[]", '"read"', "null", "read"]) {
+      assert.throws(() => roleContent(role(`tool_access: ${value}\n`), "role"), { name: "ProfileError" }, value);
+    }
+  });
+
+  test("only the claude-code profile maps tool groups", () => {
+    const names = loadProfile("claude-code").toolNames;
+    assert.deepEqual(Object.keys(names).sort(), [...TOOL_GROUPS].sort());
+    assert.deepEqual([...names.search], ["Grep", "Glob"]);
+    assert.equal(loadProfile("copilot-vscode").toolNames, null);
+    assert.equal(loadProfile("codex-cli").toolNames, null);
+  });
+
+  test("every core role gets the HumanLayer tool list on claude-code and none elsewhere", () => {
+    const expected = {
+      "codebase-analyzer": "Read, Grep, Glob, Bash, Skill",
+      "codebase-locator": "Grep, Glob, Bash, Skill",
+      "codebase-pattern-finder": "Grep, Glob, Read, Bash, Skill",
+      "implementation-reviewer": "Read, Grep, Glob, Bash, Skill",
+      "implementer-agent": "Read, Edit, Write, Grep, Glob, Bash, TodoWrite, Skill",
+      "web-search-researcher": "WebSearch, WebFetch, TodoWrite, Read, Grep, Glob, Bash, Skill",
+    };
+    const profile = loadProfile("claude-code");
+    assert.deepEqual(profile.roles.map(([name]) => name).sort(), Object.keys(expected));
+    for (const [name, source] of profile.roles) {
+      assert.match(renderRole(profile, name, source).toString("utf8"), new RegExp(`^tools: "${expected[name]}"$`, "m"), name);
+      for (const host of ["copilot-vscode", "codex-cli"]) {
+        const content = renderRole(loadProfile(host), name, source).toString("utf8");
+        assert.doesNotMatch(content, /^tools:|tool_access/m, `${host}: ${name}`);
+      }
+    }
+  });
+
+  test("renderRole writes no tools line without a profile map or role declaration", () => {
+    const source = "core/agents/codebase-locator.md";
+    const profile = { ...loadProfile("claude-code"), toolNames: null };
+    assert.doesNotMatch(renderRole(profile, "codebase-locator", source).toString("utf8"), /^tools:/m);
+  });
+});
+
 describe("model tiers", () => {
   const role = (extra) => `---\nname: "role"\ndescription: "d"\n${extra}---\n\nbody\n`;
 
@@ -436,12 +535,12 @@ describe("model tiers", () => {
 
   test("roleContent returns the declared tier", () => {
     for (const tier of MODEL_TIERS) {
-      assert.deepEqual(roleContent(role(`model_tier: "${tier}"\n`), "role"), ["d", "body\n", tier]);
+      assert.deepEqual(roleContent(role(`model_tier: "${tier}"\n`), "role"), ["d", "body\n", tier, null]);
     }
   });
 
   test("roleContent returns a null tier when none is declared", () => {
-    assert.deepEqual(roleContent(role(""), "role"), ["d", "body\n", null]);
+    assert.deepEqual(roleContent(role(""), "role"), ["d", "body\n", null, null]);
     assert.equal(roleContent("# Role\n\n## Purpose\nDoes things.\n", "role")[2], null);
   });
 
@@ -471,7 +570,7 @@ describe("model tiers", () => {
   test("renderRole writes the mapped model for claude-code only", () => {
     const source = "core/agents/implementer-agent.md";
     const claude = renderRole(loadProfile("claude-code"), "implementer-agent", source).toString("utf8");
-    assert.match(claude, /^---\nname: "implementer-agent"\ndescription: "[^\n]+"\nmodel: "sonnet"\n---\n\n/);
+    assert.match(claude, /^---\nname: "implementer-agent"\ndescription: "[^\n]+"\ntools: "[^\n]+"\nmodel: "sonnet"\n---\n\n/);
     const copilot = renderRole(loadProfile("copilot-vscode"), "implementer-agent", source).toString("utf8");
     assert.match(copilot, /^---\nname: "implementer-agent"\ndescription: "[^\n]+"\n---\n\n/);
     const codex = renderRole(loadProfile("codex-cli"), "implementer-agent", source).toString("utf8");
@@ -494,7 +593,7 @@ describe("model tiers", () => {
       const [, , tier] = roleContent(readFileSync(join(TOOLKIT, source), "utf8"), name);
       assert.ok(MODEL_TIERS.has(tier), `${name} declares no model tier`);
       const content = renderRole(profile, name, source).toString("utf8");
-      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\nmodel: "${expected[name]}"\\n---\\n\\n`), name);
+      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\nmodel: "${expected[name]}"\\n---\\n\\n`), name);
     }
   });
 

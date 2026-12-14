@@ -51,7 +51,7 @@ message.
 | Research | `/create-research`: researches on its own, one follow-up round on open questions | `/iterate-research`: your feedback in one pass | no |
 | Design discussion | `/create-design-discussion`: writes every design question as open, with options and a recommendation | `/iterate-design-discussion`: menu; 1 works through your feedback in one pass, 2 resolves the open design questions one at a time | yes, with option 2 |
 | PRD | `/create-prd`: interview from problem to success to solution, with a review gate | `/iterate-prd`: menu; 2 "Continue grilling" walks the open decisions | yes |
-| Technical design (TDD) | `/create-tdd`: system design, gate, program design, gate | `/iterate-tdd`: like `/iterate-prd` | yes |
+| Technical design (TDD) | `/create-tech-design`: system design, gate, program design, gate | `/iterate-tech-design`: like `/iterate-prd` | yes |
 | Structure outline | `/create-structure-outline`: full draft, then review | `/iterate-structure-outline`: your feedback in one pass | no |
 | Plan | `/create-plan`: full draft, then approval | `/iterate-plan`: your feedback in one pass | no |
 | Test plan | `/create-test-plan`: draft first, then ask | no iterate skill; run `/create-test-plan` again to update in place | yes |
@@ -120,7 +120,7 @@ workspace, otherwise the repository itself.
 | Design discussion (simple route): `/create-design-discussion`, `/iterate-design-discussion` | confirms | runs | contributes | contributes | Documentation Repo |
 | PRD (complex route): `/create-prd`, `/iterate-prd` | confirms | runs | contributes | contributes | Documentation Repo |
 | Test plan and transfer: `/create-test-plan` | | runs | contributes | | Documentation Repo |
-| Technical design (complex route): `/create-tdd`, `/iterate-tdd` | | contributes | | runs | Documentation Repo |
+| Technical design (complex route): `/create-tech-design`, `/iterate-tech-design` | | contributes | | runs | Documentation Repo |
 | Outline or plan: `/create-structure-outline`, `/iterate-structure-outline`, `/create-plan`, `/iterate-plan` | | | | runs | Documentation Repo |
 | Implementation: `task.mjs start`, `/implement-outline`, `/implement-plan`, `/iterate-implementation` | | | | runs | code worktree |
 | Pull request and commit: `/describe-pr`, `/ci-commit` | | | contributes | runs | code worktree |
@@ -155,7 +155,7 @@ flowchart TD
   RQ --> PRD["/create-prd (BA)"]
   PRD --> IPRD["/iterate-prd (BA, one question per message)"]
   IPRD --> H2(["Handover: PRD resolved, PO confirms"])
-  H2 --> TDD["/create-tdd (Dev)"]
+  H2 --> TDD["/create-tech-design (Dev)"]
   H1 --> SO["/create-structure-outline (Dev)"]
   TDD --> SO
   SO --> IMPL["Implementation (Dev, code worktree)"]
@@ -238,7 +238,7 @@ sequenceDiagram
   BA->>BA: /iterate-prd, option 2 (one question per message)
   PO-->>BA: confirms the PRD
   BA->>Dev: task.mjs status <slug> --assignees <dev>
-  Dev->>Dev: /create-tdd, /create-structure-outline, then implementation
+  Dev->>Dev: /create-tech-design, /create-structure-outline, then implementation
 ```
 
 | Step | Who | What you type | What happens |
@@ -248,10 +248,10 @@ sequenceDiagram
 | 3 | BA | `/create-research` | Researches on its own in a new session and documents today's behavior. Its final answer names `/create-design-discussion`; on the complex route you continue with step 5 instead. |
 | 4 | Dev | reads the research | Reviews the technical findings before the PRD builds on them. The BA works Dev's corrections in with `/iterate-research`. |
 | 5 | BA | `/create-prd` | Interviews you from the problem to the benefit and the success measure, then to the solution, one question per message, with a review gate. Ask the PO when a business question needs a decision. |
-| 6 | BA | `/iterate-prd`, then `2` ("Continue grilling the solution") | Walks the solution details that are still open, one decision per message, with options and a recommendation, and builds each answer into the PRD. When nothing is open, the final answer names `/create-tdd`. |
+| 6 | BA | `/iterate-prd`, then `2` ("Continue grilling the solution") | Walks the solution details that are still open, one decision per message, with options and a recommendation, and builds each answer into the PRD. When nothing is open, the final answer names `/create-tech-design`. |
 | 7 | PO | reads the PRD | Confirms it with a short note in the PRD: name, date and what was confirmed; see [Agents prepare, people decide](#agents-prepare-people-decide). |
 | 8 | BA | `node .agentic-toolkit/bin/task.mjs status <slug> --assignees <dev>` | Hands the task to Dev and tells Dev directly; see [Handing over to Dev](#handing-over-to-dev). The transfer of the test cases (Scenario C, step 3) is independent; either order works. |
-| 9 | Dev | `/create-tdd` | Writes the technical design in a new session: system design, gate, program design, gate. Its final answer names `/create-structure-outline`. |
+| 9 | Dev | `/create-tech-design` | Writes the technical design in a new session: system design, gate, program design, gate. Its final answer names `/create-structure-outline`. |
 | 10 | Dev | `/create-structure-outline` | Writes the outline. |
 | 11 | Dev | implementation | Follows the [implementation path by setup](#implementation-path-by-setup). |
 
@@ -468,7 +468,7 @@ implement, and open the pull request.
 | --- | --- | --- | --- |
 | Complex route, the research is written | Review it; the BA works in your corrections | none; the BA runs `/iterate-research` | Documentation Repo |
 | The BA tells you the task is yours | Check the assignees and the last change | `node .agentic-toolkit/bin/task.mjs status <slug>` | Documentation Repo |
-| Complex route, the task is assigned to you | Write the technical design | `/create-tdd`, `/iterate-tdd` | Documentation Repo |
+| Complex route, the task is assigned to you | Write the technical design | `/create-tech-design`, `/iterate-tech-design` | Documentation Repo |
 | Design discussion or technical design resolved | Write the structure outline | `/create-structure-outline`, `/iterate-structure-outline` | Documentation Repo |
 | Documentation workspace, outline written | Write the plan and open the code worktree | `/create-plan`, `node .agentic-toolkit/bin/task.mjs start <slug>` | Documentation Repo |
 | Outline or plan ready | Implement | `/implement-outline` or `/implement-plan` | code worktree |

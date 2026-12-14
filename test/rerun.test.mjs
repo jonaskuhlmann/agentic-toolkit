@@ -306,7 +306,7 @@ describe("model tiers on an existing installation", () => {
 
   /**
    * A claude-code installation as an earlier toolkit wrote it: role files without
-   * a model line, each matching the baseline manifest and recorded as managed.
+   * model and tools lines, each matching the baseline manifest and recorded as managed.
    */
   beforeEach(() => {
     single = join(scratch, "single");
@@ -317,7 +317,7 @@ describe("model tiers on an existing installation", () => {
     const record = JSON.parse(readFileSync(recordPath, "utf8"));
     for (const name of Object.keys(ROLE_MODELS)) {
       const path = rolePath(name);
-      const untiered = readFileSync(join(single, path), "utf8").replace(/^model: "[^"\n]+"\n/m, "");
+      const untiered = readFileSync(join(single, path), "utf8").replace(/^model: "[^"\n]+"\n/m, "").replace(/^tools: "[^"\n]+"\n/m, "");
       writeFileSync(join(single, path), untiered);
       // implementer-agent carries the Documentation Repo rule block since Phase 4 and no longer matches the baseline.
       if (name !== "implementer-agent") assert.equal(sha256(untiered), BASELINE["claude-code"].optional[path], `${path} matches the baseline`);
@@ -349,7 +349,7 @@ describe("model tiers on an existing installation", () => {
     assert.equal(applied.status, 0, applied.stderr + applied.stdout);
     for (const [name, model] of Object.entries(ROLE_MODELS)) {
       const content = readFileSync(join(single, rolePath(name)), "utf8");
-      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\nmodel: "${model}"\\n---\\n`), name);
+      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\nmodel: "${model}"\\n---\\n`), name);
     }
     const again = cli(single, args);
     assert.equal(again.status, 0, again.stderr + again.stdout);

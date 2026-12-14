@@ -29,7 +29,12 @@ npm run release:pack -- --pack-destination /path/outside/the/repository
   `fast` and `standard`, the tier each core role declares, rejection of
   unknown metadata keys and tiers, `model_tiers` only in the Claude Code
   profile, rejection of partial, extra-key, empty or non-string maps, and no
-  `model` line for a role without a tier. Also determinism and rejection of
+  `model` line for a role without a tier. Tool access likewise: the tool group
+  vocabulary, rejection of unknown, duplicate or empty groups, `tool_names`
+  only in the Claude Code profile, each role's Claude Code `tools` line equal to
+  its HumanLayer original, and no `tools` line for Copilot and Codex. Renamed
+  skills (`create-tdd` to `create-tech-design`, `iterate-tdd` to
+  `iterate-tech-design`) are compared under their new paths. Also determinism and rejection of
   unknown hosts, unknown optional skills and output directories inside the
   target or toolkit.
 - `test-flow-skills.test.mjs`: the BA test flow skills are registered as

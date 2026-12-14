@@ -1,5 +1,5 @@
 ---
-name: create-tdd
+name: create-tech-design
 description: Only use when the user explicitly invokes this skill by name.
 ---
 
@@ -51,7 +51,7 @@ with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
 
 - Find the task directory: `ls -La tasks/TASKNAME` (use Bash `ls -La` - not Grep/Glob - the listing must include hidden entries).
 - Read every relevant file in the task directory **fully** (read fully without truncation), excluding research-questions docs.
-- Read the TDD template: [read references/tdd_template.md](references/tdd_template.md).
+- Read the TDD template: [read references/tech_design_template.md](references/tech_design_template.md).
 
 </instructions>
 
@@ -315,7 +315,7 @@ Wait for the user's approval and incorporate any fixes.
 <step index="7" name="wrap-up">
 
 <instructions>
-When both phases are approved, read the final answer template and follow it exactly (it points to the next step - the structure outline): [read references/tdd_final_answer_resolved.md](references/tdd_final_answer_resolved.md). Include the local artifact link.
+When both phases are approved, read the final answer template and follow it exactly (it points to the next step - the structure outline): [read references/tech_design_final_answer_resolved.md](references/tech_design_final_answer_resolved.md). Include the local artifact link.
 </instructions>
 
 </step>

@@ -2,6 +2,7 @@
 name: "implementation-reviewer"
 description: "Compares implementation against plan files to identify deviations, surprises, and differences for PR descriptions. Use when generating PR descriptions for PRs that have associated plan files."
 model_tier: "standard"
+tool_access: ["read", "search", "shell", "skill"]
 ---
 
 # Implementation Reviewer Agent

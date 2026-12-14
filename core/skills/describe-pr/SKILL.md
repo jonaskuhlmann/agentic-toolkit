@@ -83,6 +83,25 @@ this skill.
    - Read key task artifacts briefly to capture their actual local paths.
    - Read `references/describe_pr_final_answer.md`.
    - Respond using that final answer template with a verified PR URL only if one exists, the local saved-description link, actual remote status, and concise list of changed files.
+   - When a verified PR exists and remote inspection is authorized, send this report as a message, then keep working in the same turn: step 8 runs after the report. Otherwise end here.
+
+8. Watch CI until it passes (only for a verified PR with authorized remote inspection; in a Documentation Repo, for each bound repository's PR, with `git -C <worktree>`):
+   - Wait 5 minutes so checks can start, with the host's wait capability (in a shell: `sleep 300` with a command timeout above 5 minutes).
+   - Check for merge conflicts with `gh pr view {number} --json mergeable,mergeStateStatus`. If `mergeable` is `UNKNOWN`, wait 30 seconds and ask again.
+   - When `mergeable` is `CONFLICTING`:
+     - Do not merge, rebase, or edit any files to resolve the conflicts.
+     - Fetch the base branch from the base repo's remote (`git fetch {remote} {baseRefName}`) and list the conflicting files with `git merge-tree --write-tree --name-only HEAD {remote}/{baseRefName}`.
+     - For each conflicting file, compare both sides (`git log --oneline HEAD...{remote}/{baseRefName} -- {file}` and the diffs) to learn what each side changed.
+     - Offer the user a merge plan: which base commits conflict, how to resolve each file (keep ours, keep theirs, or combine, and why), and the checks to run after merging.
+     - Stop and wait for the user to approve the plan. Do not watch CI while the PR has conflicts, since many checks will not run until they are fixed.
+   - Check status with `gh pr checks {number}`. If it reports no checks yet, wait another 2 minutes and check again, at most 3 times. If there are still no checks, tell the user and stop.
+   - While checks are pending, watch them with `gh pr checks {number} --watch --fail-fast` (command timeout 10 minutes). If the command times out, run it again.
+   - When a check fails:
+     - Read the failed run's logs with `gh run view {run-id} --log-failed` and find the cause.
+     - If the failure comes from this PR's changes, fix it within the approved scope and run the matching local check. Commit and push the fix only with separate explicit permission for each, then go back to watching; without that permission, report the local fix and stop.
+     - If the failure is flaky or unrelated to this PR, rerun it once with `gh run rerun {run-id} --failed` only with explicit permission to rerun; otherwise tell the user. If the rerun fails again, stop and tell the user what failed and why.
+     - Stop and ask the user after 3 fix attempts on the same check.
+   - When all checks pass, send a short final message that says so, with the PR URL.
 
 Always read and follow `references/pr_description_template.md`. Do not expand the PR body beyond that template.
 

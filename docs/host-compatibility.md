@@ -164,6 +164,24 @@ role then inherits the session model.
 | `fast` | codebase-locator, codebase-pattern-finder, web-search-researcher | `haiku` | No model setting; session model |
 | `standard` | codebase-analyzer, implementation-reviewer, implementer-agent | `sonnet` | No model setting; session model |
 
+Each core role also declares host-neutral tool groups in its `tool_access`
+metadata (`read`, `search`, `shell`, `edit`, `web`, `todo`, `skill`). A host
+profile either maps every group to host tool names in `tool_names` or has no
+map; a role then gets the host's default tools. The Claude Code lists match the
+roles' HumanLayer originals.
+
+| Role | Tool groups | Claude Code `tools` | Copilot in VS Code and Codex CLI |
+| --- | --- | --- | --- |
+| codebase-analyzer | read, search, shell, skill | `Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
+| codebase-locator | search, shell, skill | `Grep, Glob, Bash, Skill` | No tools setting; host default |
+| codebase-pattern-finder | search, read, shell, skill | `Grep, Glob, Read, Bash, Skill` | No tools setting; host default |
+| implementation-reviewer | read, search, shell, skill | `Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
+| implementer-agent | read, edit, search, shell, todo, skill | `Read, Edit, Write, Grep, Glob, Bash, TodoWrite, Skill` | No tools setting; host default |
+| web-search-researcher | web, todo, read, search, shell, skill | `WebSearch, WebFetch, TodoWrite, Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
+
+The `shell` group gives a read-only role a shell; the role instructions, not the
+tool list, keep it from changing files.
+
 Claude Code receives the aliases `haiku` and `sonnet`, not model identifiers.
 The aliases follow the newest model version, so the generated files do not
 become stale as model offerings change. The generator sets no effort setting.

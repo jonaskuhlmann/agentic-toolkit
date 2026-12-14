@@ -1,5 +1,5 @@
 ---
-name: iterate-tdd
+name: iterate-tech-design
 description: Only use when the user explicitly invokes this skill by name.
 ---
 
@@ -141,7 +141,7 @@ If the user asks to "continue working through questions" or "keep grilling" or s
 </content_guidance>
 
 7. **When the user says they're done or the design is fully fleshed out**, read the final output template:
-   [read references/tdd_final_answer_resolved.md](references/tdd_final_answer_resolved.md)
+   [read references/tech_design_final_answer_resolved.md](references/tech_design_final_answer_resolved.md)
    - Respond following the selected template exactly. Do not include a summary or other information. Include the local artifact link.
 
 ## Document Precedence

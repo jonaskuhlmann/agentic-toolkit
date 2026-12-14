@@ -5,6 +5,15 @@
   "worktrees_dir": ".claude",
   "role_format": "claude-agent",
   "model_tiers": {"fast": "haiku", "standard": "sonnet"},
+  "tool_names": {
+    "read": ["Read"],
+    "search": ["Grep", "Glob"],
+    "shell": ["Bash"],
+    "edit": ["Edit", "Write"],
+    "web": ["WebSearch", "WebFetch"],
+    "todo": ["TodoWrite"],
+    "skill": ["Skill"]
+  },
   "skills": [
     {"name": "create-task", "source": "core/skills/create-task"},
     {"name": "setup", "source": "core/skills/setup"},
@@ -18,8 +27,8 @@
     {"name": "iterate-prd", "source": "core/skills/iterate-prd"},
     {"name": "create-design-discussion", "source": "core/skills/create-design-discussion"},
     {"name": "iterate-design-discussion", "source": "core/skills/iterate-design-discussion"},
-    {"name": "create-tdd", "source": "core/skills/create-tdd"},
-    {"name": "iterate-tdd", "source": "core/skills/iterate-tdd"},
+    {"name": "create-tech-design", "source": "core/skills/create-tech-design"},
+    {"name": "iterate-tech-design", "source": "core/skills/iterate-tech-design"},
     {"name": "create-test-plan", "source": "core/skills/create-test-plan"},
     {"name": "run-acceptance", "source": "core/skills/run-acceptance"},
     {"name": "create-structure-outline", "source": "core/skills/create-structure-outline"},

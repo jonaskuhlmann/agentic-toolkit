@@ -368,10 +368,10 @@ describe("task skills run the check at their start", () => {
   // Every skill that works on an existing task's artifacts; create-task starts the task.
   const TASK_SKILLS = [
     "create-research-questions", "create-research", "create-design-discussion", "create-prd",
-    "create-structure-outline", "create-tdd", "create-plan", "create-test-plan",
+    "create-structure-outline", "create-tech-design", "create-plan", "create-test-plan",
     "implement-plan", "implement-outline", "run-acceptance",
     "iterate-research-questions", "iterate-research", "iterate-design-discussion", "iterate-prd",
-    "iterate-structure-outline", "iterate-tdd", "iterate-plan", "iterate-implementation",
+    "iterate-structure-outline", "iterate-tech-design", "iterate-plan", "iterate-implementation",
   ];
   const section = (name) => {
     const text = readFileSync(join(SKILLS, name, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
