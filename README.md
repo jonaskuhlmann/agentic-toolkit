@@ -32,7 +32,7 @@ of each host (skill discovery, role delegation), are untested.
 tag so every run uses the same version:
 
 ```text
-npx --yes github:jonaskuhlmann/agentic-toolkit#v1.3.0 /path/to/project
+npx --yes github:jonaskuhlmann/agentic-toolkit#v1.4.0 /path/to/project
 ```
 
 Without `#<tag>` npx uses the default branch. This needs Git and access to
@@ -966,6 +966,28 @@ pseudo-terminal smoke test through util-linux `script`. Its look in other
 terminals, Windows consoles and macOS is untested.
 
 ## Release Notes
+
+### 1.4.0
+
+First public release under the Apache License 2.0, installable from GitHub
+(`npx github:jonaskuhlmann/agentic-toolkit#v1.4.0`). Breaking change:
+
+- **Renamed skills.** `create-tdd` is now `create-tech-design` and
+  `iterate-tdd` is now `iterate-tech-design`, as in HumanLayer. An update
+  proposes the new skills and the deletion of the old ones for approval.
+  Task documents keep the `NN-tdd-*.md` name and `type: design-tdd`, so
+  existing tasks keep working.
+
+Other changes:
+
+- **Agent tool limits (Claude Code).** Each role gets the tool list of its
+  HumanLayer original, so the read-only research roles can no longer edit
+  files with the Edit or Write tools. Copilot and Codex roles are unchanged.
+- **`describe-pr` CI watch.** For a verified PR you allowed it to check, the
+  skill checks for merge conflicts and watches CI until it passes. Commits,
+  pushes and reruns still need separate permission.
+- **Origin and license.** README and NOTICE credit HumanLayer, the project the
+  toolkit is extracted from.
 
 ### 1.3.0
 

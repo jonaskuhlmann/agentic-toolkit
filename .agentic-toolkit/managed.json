@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "toolkit_version": "1.3.0",
+  "toolkit_version": "1.4.0",
   "files": {
     ".agentic-toolkit/bin/task.mjs": {
       "profile_id": "claude-code",
