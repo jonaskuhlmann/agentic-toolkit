@@ -353,6 +353,141 @@ describe("sync", () => {
   });
 });
 
+describe("sync --lock and --locked", () => {
+  const LOCK = ".agentic-toolkit/workspace.lock.json";
+  const readLock = () => JSON.parse(readFileSync(join(target, LOCK), "utf8"));
+  const writeLock = (repositories) => writeFileSync(join(target, LOCK), `${JSON.stringify({ schema_version: 1, locked_at: "2026-12-14T12:00:00+01:00", repositories }, null, 2)}\n`);
+  const upstream = (path) => git(path, ["rev-parse", "--abbrev-ref", "main@{upstream}"], env);
+
+  test("--lock records every other repository and rewrites only on new commits", () => {
+    installWorkspace();
+    const result = script("sync", "--lock");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /^wrote \.agentic-toolkit\/workspace\.lock\.json: 2 repositories locked; commit it to share the lock$/m);
+    const lock = readLock();
+    assert.deepEqual(Object.keys(lock), ["schema_version", "locked_at", "repositories"]);
+    assert.equal(lock.schema_version, 1);
+    assert.match(lock.locked_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+    assert.deepEqual(lock.repositories, {
+      "producer-x": { branch: "main", commit: head(refPath("producer-x")) },
+      "producer-y": { branch: "main", commit: head(refPath("producer-y")) },
+    });
+    const text = readFileSync(join(target, LOCK), "utf8");
+    const again = script("sync", "--lock");
+    assert.equal(again.status, 0, again.stderr + again.stdout);
+    assert.match(again.stdout, /workspace\.lock\.json unchanged: 2 repositories locked at the same commits/);
+    assert.equal(readFileSync(join(target, LOCK), "utf8"), text);
+    const after = pushCommit(remotes.refX, "new.txt", "new\n", env);
+    assert.equal(script("sync", "--lock").status, 0);
+    assert.equal(readLock().repositories["producer-x"].commit, after);
+  });
+
+  test("--lock refuses a commit that is not on origin and writes nothing", () => {
+    installWorkspace();
+    writeFileSync(join(refPath("producer-x"), "local.txt"), "local\n");
+    git(refPath("producer-x"), ["add", "-A"], env);
+    git(refPath("producer-x"), ["commit", "-q", "-m", "unpushed"], env);
+    const result = script("sync", "--lock");
+    assert.equal(result.status, 1, result.stderr + result.stdout);
+    assert.match(result.stdout, /^not locked: producer-x at [0-9a-f]{12} has commits that are not on origin\/main; push them first$/m);
+    assert.match(result.stdout, /workspace\.lock\.json not written: 1 repository cannot be locked/);
+    assert.equal(existsSync(join(target, LOCK)), false);
+  });
+
+  test("--locked clones a missing repository at the locked commit, tracking its branch", () => {
+    installWorkspace();
+    assert.equal(script("sync", "--lock").status, 0);
+    const locked = readLock().repositories["producer-y"].commit;
+    const newer = pushCommit(remotes.refY, "new.txt", "new\n", env);
+    rmSync(refPath("producer-y"), { recursive: true, force: true });
+    const result = script("sync", "--locked");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, new RegExp(`^cloned at lock: producer-y \\(reference\\) -> .* \\(main at ${locked}\\)$`, "m"));
+    assert.match(result.stdout, /^at lock: producer-x \(reference\) main at /m);
+    assert.equal(head(refPath("producer-y")), locked);
+    assert.equal(git(refPath("producer-y"), ["branch", "--show-current"], env), "main");
+    assert.equal(upstream(refPath("producer-y")), "origin/main");
+    assert.equal(git(refPath("producer-y"), ["status", "--porcelain"], env), "");
+    // A later plain sync fast-forwards it to the tip as before.
+    assert.equal(script("sync").status, 0);
+    assert.equal(head(refPath("producer-y")), newer);
+  });
+
+  test("--locked fast-forwards up to the locked commit, never past it", () => {
+    installWorkspace();
+    const start = head(refPath("producer-x"));
+    const middle = pushCommit(remotes.refX, "one.txt", "1\n", env);
+    pushCommit(remotes.refX, "two.txt", "2\n", env);
+    writeLock({ "producer-x": { branch: "main", commit: middle }, "producer-y": { branch: "main", commit: head(refPath("producer-y")) } });
+    const result = script("sync", "--locked");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, new RegExp(`^fast-forwarded to lock: producer-x \\(reference\\) ${start.slice(0, 12)}\\.\\.${middle.slice(0, 12)}$`, "m"));
+    assert.equal(head(refPath("producer-x")), middle);
+    assert.match(readFileSync(join(workspace, "INDEX.md"), "utf8"), new RegExp(`\`${middle}\``));
+  });
+
+  test("--locked leaves a clone ahead of the lock unchanged and fails", () => {
+    installWorkspace();
+    const locked = head(refPath("producer-x"));
+    assert.equal(script("sync", "--lock").status, 0);
+    const newer = pushCommit(remotes.refX, "new.txt", "new\n", env);
+    assert.equal(script("sync").status, 0);
+    const result = script("sync", "--locked");
+    assert.equal(result.status, 1, result.stderr + result.stdout);
+    assert.match(result.stdout, new RegExp(`^sync stopped for producer-x \\(reference\\): is ahead of the locked commit ${locked.slice(0, 12)} \\(at ${newer.slice(0, 12)}\\); the script never moves a branch back; nothing changed in `, "m"));
+    assert.equal(head(refPath("producer-x")), newer);
+  });
+
+  test("--locked reports a locked commit missing from origin and a branch mismatch", () => {
+    installWorkspace();
+    const before = head(refPath("producer-x"));
+    writeLock({ "producer-x": { branch: "main", commit: "a".repeat(40) }, "producer-y": { branch: "release", commit: head(refPath("producer-y")) } });
+    const result = script("sync", "--locked");
+    assert.equal(result.status, 1, result.stderr + result.stdout);
+    assert.match(result.stdout, /^sync stopped for producer-x \(reference\): locked commit aaaaaaaaaaaa is not on origin\/main; nothing changed in /m);
+    assert.match(result.stdout, /^sync stopped for producer-y \(reference\): locked on release, but workspace\.json lists main; nothing changed in /m);
+    assert.equal(head(refPath("producer-x")), before);
+    rmSync(refPath("producer-x"), { recursive: true, force: true });
+    const missing = script("sync", "--locked");
+    assert.match(missing.stdout, /^sync stopped for producer-x \(reference\): locked commit aaaaaaaaaaaa is not on origin\/main; cloned at the branch tip instead$/m);
+    assert.equal(git(refPath("producer-x"), ["branch", "--show-current"], env), "main");
+    assert.equal(git(refPath("producer-x"), ["status", "--porcelain"], env), "");
+  });
+
+  test("--locked syncs a repository missing from the lock and ignores an unlisted lock entry", () => {
+    installWorkspace();
+    writeLock({ "producer-x": { branch: "main", commit: head(refPath("producer-x")) }, "old-ref": { branch: "main", commit: "b".repeat(40) } });
+    const result = script("sync", "--locked");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /^current: producer-y \(reference\) main at [0-9a-f]{40} \(not in \.agentic-toolkit\/workspace\.lock\.json\)$/m);
+    assert.match(result.stdout, /^ignored: old-ref is in \.agentic-toolkit\/workspace\.lock\.json but not listed in workspace\.json$/m);
+    assert.doesNotMatch(result.stdout, /product-a \(own\).*not in/);
+  });
+
+  test("--locked stops before any change without a valid lock; options are checked", () => {
+    installWorkspace();
+    const missing = script("sync", "--locked");
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /no \.agentic-toolkit\/workspace\.lock\.json; run workspace\.mjs sync --lock first/);
+    writeFileSync(join(target, LOCK), JSON.stringify({ schema_version: 1, locked_at: "x", repositories: { "producer-x": { branch: "main", commit: "abc" } } }));
+    const invalid = script("sync", "--locked");
+    assert.equal(invalid.status, 2);
+    assert.match(invalid.stderr, /producer-x needs exactly a branch and a full commit id/);
+    for (const args of [["sync", "--bogus"], ["sync", "--lock", "--locked"]]) {
+      const result = script(...args);
+      assert.equal(result.status, 2, args.join(" "));
+      assert.match(result.stderr, /^usage: workspace\.mjs sync \[--lock \| --locked\] \| lock <task-dir> \| status\nworkspace: sync takes at most one option: --lock or --locked\n$/);
+    }
+  });
+
+  test("status lists the lock as an optional shared settings file", () => {
+    installWorkspace();
+    assert.match(script("status").stdout, /^ {2}missing \.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.mjs sync --lock, shared, optional\)$/m);
+    assert.equal(script("sync", "--lock").status, 0);
+    assert.match(script("status").stdout, /^ {2}ok {6}\.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.mjs sync --lock, shared\)$/m);
+  });
+});
+
 describe("lock and status", () => {
   test("lock pins every reference commit with its path and never overwrites", () => {
     installWorkspace();
@@ -410,6 +545,7 @@ describe("lock and status", () => {
       "  missing .agentic-toolkit/project.json (written by the installer, shared, not required here)",
       "  ok      .agentic-toolkit/worktree.json (written by the installer, shared)",
       "  missing .agentic-toolkit/test-management.json (written by create-test-plan, shared, optional)",
+      "  missing .agentic-toolkit/workspace.lock.json (written by workspace.mjs sync --lock, shared, optional)",
       "  ok      .agentic-toolkit/local.json (written by the installer, personal): ignored by Git",
       `  toolkit: managed files written by agentic-toolkit ${JSON.parse(readFileSync(join(target, ".agentic-toolkit/managed.json"), "utf8")).toolkit_version}`,
       "",

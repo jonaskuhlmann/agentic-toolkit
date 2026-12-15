@@ -65,7 +65,14 @@ npm run release:pack -- --pack-destination /path/outside/the/repository
   directory, `--list-stale`).
 - `workspace-config.test.mjs` and `workspace-script.test.mjs`: team workspace
   setup, repository validation, clone and fast-forward sync, stops on dirty,
-  other-branch or diverged clones, `refs.lock` and `status`.
+  other-branch or diverged clones, `refs.lock` and `status`. The workspace
+  lock: `sync --lock` records every other repository and rewrites only on new
+  commits, refuses commits not on `origin`; `sync --locked` clones a missing
+  repository at the locked commit with its branch tracking `origin`,
+  fast-forwards up to the lock and never past it, leaves a clone ahead of the
+  lock unchanged (exit 1), reports a locked commit missing from `origin` and a
+  branch mismatch, syncs repositories missing from the lock, ignores unlisted
+  lock entries, stops without a valid lock, and `status` lists the lock file.
 - `target-state.test.mjs`: classification of the setup path (missing, empty
   folder, folder with files, inside a repository, installation from the
   Primary Repository, a subfolder or a Workspace Root with one or several

@@ -529,6 +529,32 @@ fast-forwards existing ones; a clone with local changes, on another branch or
 diverged is left unchanged and reported. `status` shows path, branch, commit
 and ahead/behind for each clone.
 
+To give the whole team the same commits, lock the workspace and commit the
+lock file:
+
+```text
+node .agentic-toolkit/bin/workspace.mjs sync --lock
+git add .agentic-toolkit/workspace.lock.json && git commit -m "Lock workspace"
+```
+
+`sync --lock` first syncs as above, then writes
+`.agentic-toolkit/workspace.lock.json` with the branch and commit of every other
+listed repository (the checkout holding the lock is not listed in it). It
+writes nothing when a repository could not be synced or has commits that are
+not on `origin/<branch>`, because others could not fetch them; push those
+first. A lock with the same commits stays unchanged.
+
+`sync --locked` brings each repository to its locked commit instead of the
+branch tip. A missing clone is cloned with its branch starting at the locked
+commit (still tracking `origin/<branch>`); an existing clone is fast-forwarded
+up to the locked commit, never past it. The script never moves a branch back:
+a clone ahead of the lock or diverged from it is reported and left unchanged,
+and the run exits with status 1. Repositories added to `workspace.json` after
+the lock are synced as usual and marked as not in the lock. A later plain
+`sync` fast-forwards to the branch tips again. The lock pins whole
+repositories for the team; `tasks/<slug>/refs.lock` (below) pins only the
+reference repositories for one task.
+
 With the workspace location, `worktree.mjs <slug>` first syncs (a failed sync
 creates nothing), then creates the worktree and writes
 `tasks/<slug>/refs.lock` with the commit and relative path of every reference
@@ -692,7 +718,8 @@ and the team commits it.
 The toolkit knows every settings file in `.agentic-toolkit/`: `workspace.json`,
 `project.json`, `worktree.json`, each `worktree-repos/<name>.json`, the
 skill-owned `test-management.json`
-(written by `/create-test-plan`, optional) and the personal `local.json`
+(written by `/create-test-plan`, optional), `workspace.lock.json` (written by
+`workspace.mjs sync --lock`, optional) and the personal `local.json`
 (checked only for being Git-ignored). A join and a rerun list each invalid
 file and each missing required file under "Settings need attention" and
 continue. They also warn when `managed.json` was written by a newer toolkit
@@ -910,7 +937,7 @@ agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                 [--non-interactive]
 
 node .agentic-toolkit/bin/worktree.mjs <slug> [--repo NAME] [--from <ref>] [--dry-run] [--no-sync] | --list-stale
-node .agentic-toolkit/bin/workspace.mjs sync | lock <task-dir> | status
+node .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
 node .agentic-toolkit/bin/task.mjs status <slug> [--init] [--state STATE] [--responsible NAME] [--assignees A,B]
 node .agentic-toolkit/bin/task.mjs bind <slug> <repository> [--branch BRANCH] [--rebind]
 node .agentic-toolkit/bin/task.mjs check <slug> [--fix]

@@ -2,7 +2,7 @@
 // Keep a team workspace in sync, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/workspace.mjs. Self-contained: Node standard library only.
 //
-// usage: node .agentic-toolkit/bin/workspace.mjs sync | lock <task-dir> | status
+// usage: node .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
 //
 // The repositories are listed in the shared, committed .agentic-toolkit/workspace.json;
 // being listed there is the authorization to clone. The personal workspace root is
@@ -13,18 +13,25 @@
 //   worktrees/<repository>/<slug>/  one worktree per task
 // Clone and fetch use the person's own Git credentials. The script never pushes,
 // deletes, resets or rewrites history: existing clones are only fast-forwarded.
+//
+// sync --lock records the commit of every other listed repository in the shared
+// .agentic-toolkit/workspace.lock.json; sync --locked fast-forwards each clone up to its
+// recorded commit (never past it, never back) and starts missing clones there.
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const USAGE = "usage: workspace.mjs sync | lock <task-dir> | status\n";
+const USAGE = "usage: workspace.mjs sync [--lock | --locked] | lock <task-dir> | status\n";
 export const ROLES = ["documentation", "own", "reference"];
 export const ROLE_DIRS = { documentation: "repos", own: "repos", reference: "refs" };
 /** Roles of a Primary Repository (the checkout carrying the toolkit files). */
 export const PRIMARY_ROLES = ["documentation", "own"];
 export const WORKSPACE_FOLDERS = ["repos", "refs", "worktrees"];
 export const LOCK_NAME = "refs.lock";
+export const WORKSPACE_LOCK_PATH = ".agentic-toolkit/workspace.lock.json";
+export const WORKSPACE_LOCK_SCHEMA_VERSION = 1;
+const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export class WorkspaceError extends Error {}
@@ -115,6 +122,29 @@ export function validateWorkspace(value) {
 // registry (lib/settings.mjs) reuses these rows and swaps in its full validators;
 // the shape checks here stay self-contained so the installed script can report
 // broken settings without the toolkit package.
+
+/**
+ * Validate a parsed workspace.lock.json: schema version, lock time, and per repository
+ * its branch and full commit id. Throws WorkspaceError on the first problem.
+ */
+export function validateWorkspaceLock(value) {
+  const keys = ["schema_version", "locked_at", "repositories"];
+  if (!isObject(value) || Object.keys(value).length !== keys.length || !keys.every((key) => key in value)) {
+    throw new WorkspaceError("workspace.lock.json must hold exactly schema_version, locked_at and repositories");
+  }
+  if (value.schema_version !== WORKSPACE_LOCK_SCHEMA_VERSION) {
+    throw new WorkspaceError(`workspace.lock.json schema_version must be ${WORKSPACE_LOCK_SCHEMA_VERSION}`);
+  }
+  if (typeof value.locked_at !== "string" || !value.locked_at) throw new WorkspaceError("workspace.lock.json locked_at must be a time");
+  if (!isObject(value.repositories)) throw new WorkspaceError("workspace.lock.json repositories must map names to branch and commit");
+  for (const [name, pin] of Object.entries(value.repositories)) {
+    if (!validName(name)) throw new WorkspaceError(`workspace.lock.json: invalid repository name: ${name}`);
+    if (!isObject(pin) || Object.keys(pin).length !== 2 || !validBranch(pin.branch) || typeof pin.commit !== "string" || !COMMIT.test(pin.commit)) {
+      throw new WorkspaceError(`workspace.lock.json: ${name} needs exactly a branch and a full commit id`);
+    }
+  }
+  return value;
+}
 
 export const STATE_DIR = ".agentic-toolkit";
 export const TEST_MANAGEMENT_PATH = `${STATE_DIR}/test-management.json`;
@@ -217,6 +247,7 @@ export const SETTINGS_FILES = Object.freeze([
   { path: `${STATE_DIR}/worktree.json`, owner: "installer", scope: "shared", validate: bootstrapShape },
   { path: `${WORKTREE_REPOS_DIR}/*.json`, owner: "installer", scope: "shared", validate: bootstrapShape, pattern: true },
   { path: TEST_MANAGEMENT_PATH, owner: "skill", scope: "shared", validate: validateTestManagement, optional: true, writer: "create-test-plan" },
+  { path: WORKSPACE_LOCK_PATH, owner: "script", scope: "shared", validate: validateWorkspaceLock, optional: true, writer: "workspace.mjs sync --lock" },
   { path: `${STATE_DIR}/local.json`, owner: "installer", scope: "personal", validate: null },
 ]);
 
@@ -320,7 +351,8 @@ export function settingsFindings(rows) {
 
 /** One status line per settings row. */
 export function describeSettingsRow(row) {
-  const notes = [`${row.owner === "skill" ? `written by ${row.writer ?? "a skill"}` : "written by the installer"}`, row.scope];
+  const writer = row.owner === "installer" ? "the installer" : row.writer ?? `a ${row.owner}`;
+  const notes = [`written by ${writer}`, row.scope];
   if (row.state === "missing") notes.push(row.required ? "required" : row.optional ? "optional" : "not required here");
   const detail = row.state === "invalid" || (row.state === "ok" && row.detail) ? `: ${row.detail}` : "";
   return `${row.state.padEnd(7)} ${row.path} (${notes.join(", ")})${detail}`;
@@ -476,6 +508,117 @@ function syncRepository(entry) {
   return skip(`has diverged from origin/${entry.branch}`);
 }
 
+/** True when commit is an ancestor of (or equal to) target in the repository at path. */
+function isAncestor(path, commit, target) {
+  return git(path, "merge-base", "--is-ancestor", commit, target).status === 0;
+}
+
+/** The locked commit when it exists locally and is on origin/<branch>; else null. */
+function lockedCommitOnOrigin(path, branch, commit) {
+  if (git(path, "cat-file", "-e", `${commit}^{commit}`).status !== 0) return null;
+  const upstream = `refs/remotes/origin/${branch}`;
+  if (git(path, "rev-parse", "--verify", "--quiet", `${upstream}^{commit}`).status !== 0) return null;
+  return isAncestor(path, commit, upstream) ? commit : null;
+}
+
+/**
+ * Bring another listed repository to its locked commit: a missing clone starts its
+ * branch there; an existing clone on the listed branch is fast-forwarded up to it.
+ * A clone ahead of the lock or diverged from it is reported and left unchanged.
+ */
+function syncToLocked(entry, pin) {
+  const label = `${entry.name} (${entry.role})`;
+  const short = pin.commit.slice(0, 12);
+  if (!entryExists(entry.path)) {
+    if (git(dirname(entry.path), "check-ref-format", "--branch", entry.branch).status !== 0) {
+      throw new WorkspaceError(`${label}: invalid branch name: ${entry.branch}`);
+    }
+    const clone = git(dirname(entry.path), "clone", "--quiet", "--no-checkout", "--branch", entry.branch, "--", entry.url, entry.path);
+    if (clone.status !== 0) throw new WorkspaceError(`${label}: git clone failed: ${clone.stderr || clone.stdout}`);
+    // A fresh clone holds no local work: its branch may start at the locked commit.
+    if (lockedCommitOnOrigin(entry.path, entry.branch, pin.commit)) {
+      const checkout = git(entry.path, "checkout", "--quiet", "-B", entry.branch, pin.commit);
+      if (checkout.status === 0) return `cloned at lock: ${label} -> ${entry.path} (${entry.branch} at ${pin.commit})`;
+    }
+    git(entry.path, "checkout", "--quiet", entry.branch);
+    throw new WorkspaceError(`${label}: locked commit ${short} is not on origin/${entry.branch}; cloned at the branch tip instead`);
+  }
+  const top = git(entry.path, "rev-parse", "--show-toplevel");
+  if (top.status !== 0 || realOrSelf(top.stdout) !== realOrSelf(entry.path)) {
+    throw new WorkspaceError(`${label}: ${entry.path} exists but is not the root of a Git working tree`);
+  }
+  const unchanged = (reason) => new WorkspaceError(`${label}: ${reason}; nothing changed in ${entry.path}`);
+  const branch = git(entry.path, "branch", "--show-current").stdout;
+  if (branch !== entry.branch) throw unchanged(`is on ${branch ? `branch ${branch}` : "a detached HEAD"}, not ${entry.branch}`);
+  if (git(entry.path, "status", "--porcelain").stdout) throw unchanged("has local changes");
+  if (git(entry.path, "config", "--get", "remote.origin.url").status !== 0) throw unchanged("has no origin remote");
+  const fetch = git(entry.path, "fetch", "--quiet", "origin");
+  if (fetch.status !== 0) throw unchanged(`git fetch failed: ${fetch.stderr || fetch.stdout}`);
+  if (!lockedCommitOnOrigin(entry.path, entry.branch, pin.commit)) throw unchanged(`locked commit ${short} is not on origin/${entry.branch}`);
+  const head = git(entry.path, "rev-parse", "HEAD").stdout;
+  if (head === pin.commit) return `at lock: ${label} ${entry.branch} at ${head}`;
+  if (isAncestor(entry.path, head, pin.commit)) {
+    const merge = git(entry.path, "merge", "--ff-only", "--quiet", pin.commit);
+    if (merge.status !== 0) throw unchanged(`fast-forward failed: ${merge.stderr || merge.stdout}`);
+    return `fast-forwarded to lock: ${label} ${head.slice(0, 12)}..${short}`;
+  }
+  if (isAncestor(entry.path, pin.commit, head)) {
+    throw unchanged(`is ahead of the locked commit ${short} (at ${head.slice(0, 12)}); the script never moves a branch back`);
+  }
+  throw unchanged(`has diverged from the locked commit ${short}`);
+}
+
+/** Parsed and validated workspace.lock.json of the checkout; WorkspaceError when absent or invalid. */
+export function readWorkspaceLock(root) {
+  const path = join(root, ...WORKSPACE_LOCK_PATH.split("/"));
+  if (!existsSync(path)) throw new WorkspaceError(`no ${WORKSPACE_LOCK_PATH}; run workspace.mjs sync --lock first`);
+  return validateWorkspaceLock(readJson(path, WORKSPACE_LOCK_PATH));
+}
+
+/**
+ * Write workspace.lock.json with the commit of every listed repository except this
+ * checkout, which holds the lock. Every commit must be on origin/<branch>, so others
+ * can fetch it. A lock with the same commits stays untouched.
+ * @returns {number} count of repositories that block the lock (0: written or unchanged)
+ */
+function writeWorkspaceLock(context, out, now) {
+  const repositories = {};
+  let blocked = 0;
+  for (const entry of context.repositories.filter((item) => !item.self)) {
+    const state = inspect(entry);
+    const upstream = `refs/remotes/origin/${entry.branch}`;
+    if (!state.commit || state.branch !== entry.branch) {
+      blocked += 1;
+      out(`not locked: ${entry.name} is not on ${entry.branch} with a commit\n`);
+    } else if (git(entry.path, "rev-parse", "--verify", "--quiet", `${upstream}^{commit}`).status !== 0 || !isAncestor(entry.path, state.commit, upstream)) {
+      blocked += 1;
+      out(`not locked: ${entry.name} at ${state.commit.slice(0, 12)} has commits that are not on origin/${entry.branch}; push them first\n`);
+    } else {
+      repositories[entry.name] = { branch: entry.branch, commit: state.commit };
+    }
+  }
+  if (blocked) {
+    out(`${WORKSPACE_LOCK_PATH} not written: ${blocked} repositor${blocked === 1 ? "y" : "ies"} cannot be locked\n`);
+    return blocked;
+  }
+  const path = join(context.root, ...WORKSPACE_LOCK_PATH.split("/"));
+  let previous = null;
+  try {
+    previous = validateWorkspaceLock(readJson(path, WORKSPACE_LOCK_PATH));
+  } catch {
+    // absent or invalid: written anew
+  }
+  const count = Object.keys(repositories).length;
+  if (previous && JSON.stringify(previous.repositories) === JSON.stringify(repositories)) {
+    out(`${WORKSPACE_LOCK_PATH} unchanged: ${count} repositor${count === 1 ? "y" : "ies"} locked at the same commits\n`);
+    return 0;
+  }
+  const record = { schema_version: WORKSPACE_LOCK_SCHEMA_VERSION, locked_at: isoWithOffset(now), repositories };
+  writeFileNew(path, `${JSON.stringify(record, null, 2)}\n`, { replace: true });
+  out(`wrote ${WORKSPACE_LOCK_PATH}: ${count} repositor${count === 1 ? "y" : "ies"} locked; commit it to share the lock\n`);
+  return 0;
+}
+
 /** Render <workspace>/INDEX.md from the repository rows (deterministic for given rows and time). */
 export function renderIndex(workspaceRoot, rows, generatedAt) {
   const cell = (value) => String(value).replaceAll("|", "\\|");
@@ -563,25 +706,43 @@ function writeFileNew(path, text, { replace = false } = {}) {
 /**
  * Create the workspace folders, clone missing repositories, fast-forward existing ones
  * and regenerate INDEX.md. Each failing repository is reported and left unchanged.
- * @returns {number} count of failed repositories
+ * mode "lock" then writes workspace.lock.json when every repository synced; mode
+ * "locked" brings every locked repository to its recorded commit instead of the tip.
+ * @returns {number} count of failed repositories (and, for "lock", unlockable ones)
  */
-export function sync(context, { out = (text) => process.stdout.write(text) } = {}) {
+export function sync(context, { out = (text) => process.stdout.write(text), mode = null, now = new Date() } = {}) {
   if (isWithinPath(context.workspaceRoot, context.root)) {
     throw new WorkspaceError(`workspace root must be outside this repository: ${context.workspaceRoot}`);
   }
+  const pins = mode === "locked" ? readWorkspaceLock(context.root).repositories : null;
   for (const folder of WORKSPACE_FOLDERS) mkdirSync(join(context.workspaceRoot, folder), { recursive: true });
   let failures = 0;
   for (const entry of context.repositories) {
     try {
-      out(`${syncRepository(entry)}\n`);
+      const pin = pins && !entry.self ? pins[entry.name] : undefined;
+      if (pin && pin.branch !== entry.branch) {
+        throw new WorkspaceError(`${entry.name} (${entry.role}): locked on ${pin.branch}, but workspace.json lists ${entry.branch}; nothing changed in ${entry.path}`);
+      }
+      if (pin) out(`${syncToLocked(entry, pin)}\n`);
+      else out(`${syncRepository(entry)}${pins && !entry.self ? ` (not in ${WORKSPACE_LOCK_PATH})` : ""}\n`);
     } catch (error) {
       if (!(error instanceof WorkspaceError)) throw error;
       failures += 1;
       out(`sync stopped for ${error.message}\n`);
     }
   }
+  if (pins) {
+    const listed = new Set(context.repositories.map((entry) => entry.name));
+    for (const name of Object.keys(pins).filter((item) => !listed.has(item))) {
+      out(`ignored: ${name} is in ${WORKSPACE_LOCK_PATH} but not listed in workspace.json\n`);
+    }
+  }
   writeIndex(context);
   out(`workspace index: ${join(context.workspaceRoot, "INDEX.md")}\n`);
+  if (mode === "lock") {
+    if (failures) out(`${WORKSPACE_LOCK_PATH} not written: sync stopped for ${failures} repositor${failures === 1 ? "y" : "ies"}\n`);
+    else failures += writeWorkspaceLock(context, out, now);
+  }
   return failures;
 }
 
@@ -653,7 +814,11 @@ export function main(argv = process.argv.slice(2), cwd = process.cwd()) {
       return 0;
     }
     if (!["sync", "lock", "status"].includes(command)) throw new WorkspaceUsageError("a command is required: sync, lock or status");
-    if (command === "lock" ? rest.length !== 1 || rest[0].startsWith("-") : rest.length !== 0) {
+    if (command === "sync") {
+      if (rest.length > 1 || (rest.length === 1 && !["--lock", "--locked"].includes(rest[0]))) {
+        throw new WorkspaceUsageError("sync takes at most one option: --lock or --locked");
+      }
+    } else if (command === "lock" ? rest.length !== 1 || rest[0].startsWith("-") : rest.length !== 0) {
       throw new WorkspaceUsageError(command === "lock" ? "lock requires exactly one task directory" : `${command} takes no arguments`);
     }
     const context = loadContext(mainRoot(cwd));
@@ -665,7 +830,7 @@ export function main(argv = process.argv.slice(2), cwd = process.cwd()) {
       lock(context, resolve(cwd, rest[0]));
       return 0;
     }
-    const failures = sync(context);
+    const failures = sync(context, { mode: rest[0] === "--lock" ? "lock" : rest[0] === "--locked" ? "locked" : null });
     if (failures) {
       process.stdout.write(`Workspace sync stopped for ${failures} repositor${failures === 1 ? "y" : "ies"}; resolve and rerun.\n`);
       return 1;

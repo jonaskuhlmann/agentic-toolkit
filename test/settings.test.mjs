@@ -76,9 +76,10 @@ describe("registry", () => {
       [".agentic-toolkit/worktree.json", "installer", "shared"],
       [".agentic-toolkit/worktree-repos/*.json", "installer", "shared"],
       [".agentic-toolkit/test-management.json", "skill", "shared"],
+      [".agentic-toolkit/workspace.lock.json", "script", "shared"],
       [".agentic-toolkit/local.json", "installer", "personal"],
     ]);
-    assert.deepEqual(SETTINGS.filter((item) => item.optional).map((item) => item.path), [TEST_MANAGEMENT_PATH]);
+    assert.deepEqual(SETTINGS.filter((item) => item.optional).map((item) => item.path), [TEST_MANAGEMENT_PATH, ".agentic-toolkit/workspace.lock.json"]);
     assert.equal(SETTINGS.find((item) => item.path === TEST_MANAGEMENT_PATH).writer, "create-test-plan");
   });
 });
@@ -89,16 +90,17 @@ describe("inspectSettings", () => {
     write(".agentic-toolkit/project.json", PROJECT);
     write(".agentic-toolkit/worktree.json", { copy: [".env"], commands: ["npm ci"] });
     write(TEST_MANAGEMENT_PATH, confirmedTestManagement());
+    write(".agentic-toolkit/workspace.lock.json", { schema_version: 1, locked_at: "2026-12-14T12:00:00+01:00", repositories: { "service-b": { branch: "main", commit: "c".repeat(40) } } });
     write(".gitignore", ".agentic-toolkit/local.json\n");
     write(".agentic-toolkit/local.json", { worktree_location: "workspace" });
     const rows = inspectSettings(root);
-    assert.deepEqual(rows.map((item) => item.state), ["ok", "ok", "ok", "ok", "ok"]);
+    assert.deepEqual(rows.map((item) => item.state), ["ok", "ok", "ok", "ok", "ok", "ok"]);
     assert.deepEqual(settingsFindings(rows), []);
     assert.equal(describeSettingsFindings(root), "");
   });
 
   test("missing: a finding only when required", () => {
-    assert.deepEqual(inspectSettings(root).map((item) => item.state), ["missing", "missing", "missing", "missing", "missing"]);
+    assert.deepEqual(inspectSettings(root).map((item) => item.state), ["missing", "missing", "missing", "missing", "missing", "missing"]);
     assert.deepEqual(settingsFindings(inspectSettings(root)), [], "a single repository without workspace files is normal");
 
     write(".agentic-toolkit/workspace.json", WORKSPACE("own"));
@@ -110,6 +112,7 @@ describe("inspectSettings", () => {
     const findings = settingsFindings(inspectSettings(root)).map((item) => item.path);
     assert.deepEqual(findings, [".agentic-toolkit/project.json", ".agentic-toolkit/worktree.json"]);
     assert.equal(row(TEST_MANAGEMENT_PATH).required, false, "skill-owned and optional");
+    assert.equal(row(".agentic-toolkit/workspace.lock.json").required, false, "script-owned and optional");
     assert.match(describeSettingsFindings(root), /^ {2}missing {1}\.agentic-toolkit\/worktree\.json \(written by the installer, shared, required\)$/m);
   });
 
