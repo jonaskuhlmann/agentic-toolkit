@@ -32,7 +32,7 @@ of each host (skill discovery, role delegation), are untested.
 tag so every run uses the same version:
 
 ```text
-npx --yes github:jonaskuhlmann/agentic-toolkit#v1.4.0 /path/to/project
+npx --yes github:jonaskuhlmann/agentic-toolkit#v1.5.0 /path/to/project
 ```
 
 Without `#<tag>` npx uses the default branch. This needs Git and access to
@@ -117,7 +117,8 @@ question; `generate` is available only through `--operation generate`.
   Repository in `repos/<name>/`: a clone of the URL you enter, or a new
   repository (`git init -b main`) when the URL is blank. A new repository
   needs a name; there is no default. The Workspace Root itself never becomes
-  a repository.
+  a repository on an empty path. To make an existing Documentation Repo the
+  root, see [Documentation Repo as Workspace Root](#documentation-repo-as-workspace-root).
 - **Folder with files but no repository**: setup asks for the mode as well.
   The preview states that existing files are present; they are never changed.
   In `single` mode `git init` runs beside them.
@@ -169,7 +170,7 @@ enter the Primary Repository's URL. When the clone carries a committed
   (it stops instead when that folder already exists, or when the list names no
   Primary Repository unambiguously);
 - clones every listed repository with `workspace.mjs sync` and writes
-  `INDEX.md`.
+  the workspace map (`INDEX.md` unless `index_file` names another file).
 
 ## First Commit
 
@@ -184,7 +185,7 @@ review and commit the files.
 ## Next Steps
 
 A completed setup prints a numbered "What to do next:" list: the repository to open (and the
-workspace map `INDEX.md`), the first commit or a commit hint, a sync retry
+workspace map, `INDEX.md` by default), the first commit or a commit hint, a sync retry
 after failed clones, the command that opens the host, starting with the
 `/create-task` skill (`$create-task` in Codex CLI), and creating a task
 worktree.
@@ -206,7 +207,7 @@ selection question.
 | add repository | asks URLs as in [Repositories](#repositories); shows the `workspace.json` diff, then clones after approval |
 | remove repository | multi-select; removes only the `workspace.json` entry (approved diff); the clone stays on disk |
 | change role | switches a listed repository between `own` and `reference` (not the Primary Repository); see below |
-| sync | runs `workspace.mjs sync`: clones missing repositories, fast-forwards the others, rewrites `INDEX.md` |
+| sync | runs `workspace.mjs sync`: clones missing repositories, fast-forwards the others, rewrites the workspace map |
 | update toolkit (default) | the update below, with diff approvals |
 | change settings | host, the team's optional skills (with `project.json`) and worktree bootstrap steps |
 | make this the Documentation Repo | converts the installation to a documentation workspace; shown only when the Primary Repository is not one yet; see [Converting an Installation](#converting-an-installation) |
@@ -216,7 +217,7 @@ Change role checks the clone first: it must have a clean working tree and no
 linked worktrees (`git worktree list`), and the target folder must not exist;
 otherwise the action stops, names the reason and changes nothing. After its own
 confirmation the clone moves between `refs/<name>/` and `repos/<name>/` once the
-`workspace.json` diff is approved, and `INDEX.md` is rewritten. A repository
+`workspace.json` diff is approved, and the workspace map is rewritten. A repository
 that becomes `own` gets its worktree bootstrap proposal in the same run. The
 flag equivalent is `--workspace-repo NAME=URL:own` (or `:reference`) on a listed
 repository; the same checks apply, and a non-interactive run needs
@@ -489,7 +490,7 @@ repositories side by side in one persistent folder:
 
 ```text
 <workspace>/
-├── INDEX.md                        generated map of the repositories
+├── INDEX.md                        generated map of the repositories (name set by index_file)
 ├── repos/<repository>/             own repositories; main checkouts stay on main
 ├── refs/<repository>/              reference repositories; read-only, fast-forward only
 └── worktrees/<repository>/<slug>/  one worktree per task
@@ -518,7 +519,7 @@ the repository as path; setup never moves it.
   further repositories by URL (see [Repositories](#repositories)).
 - The preview lists the `workspace.json` diff; after approval setup writes the
   files and runs `workspace.mjs sync` once, which creates the folders, clones
-  the listed repositories and writes `INDEX.md`.
+  the listed repositories and writes the workspace map.
 - To add or remove a repository later, use the [rerun menu](#rerun-menu), the
   flags, or a reviewed, committed change of `.agentic-toolkit/workspace.json`.
   Being listed there authorizes cloning. Removing an entry leaves its clone in
@@ -598,7 +599,7 @@ team-docs/
   and Codex CLI (see [Hosts and Limits](#hosts-and-limits)). The host loads it
   in every session opened in the Documentation Repo, with or without a skill.
   It holds
-  pointers only: the workspace `INDEX.md`, `workspace.mjs status`, the code
+  pointers only: the workspace map (`INDEX.md` or `index_file`), `workspace.mjs status`, the code
   repositories' own instructions, the search boundary, the rule that another
   task's worktree is out of scope unless the user names it, and the
   `task start` command. Its paths are relative to the Documentation Repo in
@@ -613,7 +614,7 @@ team-docs/
 - `tasks/` is not created by the installer; the task skills create it.
 - Task artifacts stay in the Documentation Repo on its listed branch. Code
   changes happen only in `worktrees/<repository>/<slug>/` of a code
-  repository; `INDEX.md` states both rules for agents.
+  repository; the workspace map states both rules for agents.
 
 The first team member marks the Primary Repository with `--primary-role
 documentation`, lists the code repositories, then commits and pushes the
@@ -652,6 +653,65 @@ before the clone. After the clone, a committed `workspace.json` decides the
 role and nothing is asked; a repository without one is asked then, as a first
 setup.
 
+### Documentation Repo as Workspace Root
+
+By default the Workspace Root lies outside every repository. Instead, the
+Documentation Repo's own Git root can be the Workspace Root, so a team keeps
+one folder: the Documentation Repo with `repos/`, `refs/` and `worktrees/`
+inside it.
+
+```text
+<doc-repo>/                         Workspace Root and Documentation Repo
+├── tasks/<slug>/                   task artifacts (versioned)
+├── INDEX.md                        workspace map (Git-ignored; name set by index_file)
+├── repos/<repository>/             own repositories (Git-ignored)
+├── refs/<repository>/              reference repositories (Git-ignored)
+└── worktrees/<repository>/<slug>/  one worktree per task (Git-ignored)
+```
+
+```text
+npx --yes ./agentic-toolkit-<version>.tgz /path/to/doc-repo --host claude-code \
+  --mode workspace --workspace-root /path/to/doc-repo --primary-role documentation \
+  --worktree-location workspace --non-interactive --authorize
+```
+
+- **Condition.** The layout applies only when the Workspace Root is exactly the
+  setup target and the target's role is `documentation`. For an `own`
+  repository the root inside the repository stays refused, as does a root in a
+  subfolder of any repository.
+- **`.gitignore`.** Setup proposes ignore rules for `/repos/`, `/refs/`,
+  `/worktrees/` and the workspace map, next to `local.json`, for your
+  approval. `sync` checks all rules first and stops without creating anything
+  when one is missing, so clones and worktrees never show up in `git status`
+  of the Documentation Repo. `worktree.mjs` checks the rule for its own
+  worktree folder (also with `--no-sync`); the other rules are the job of
+  `sync`, which it runs first by default.
+- **Tracked paths.** Setup and `sync` refuse, before writing or creating
+  anything, when Git tracks the workspace map file or anything below `repos/`,
+  `refs/` or `worktrees/`: an ignore rule does not protect tracked files, and
+  the map would overwrite your file. For a tracked `INDEX.md` choose another
+  name with `--workspace-index-file <NAME>`.
+- **Texts.** The workspace map names `tasks/<slug>/` in the root instead of a
+  path under `repos/<doc>/`.
+- **Limits.** Nothing is moved: switching an existing workspace to this layout
+  means moving the clones yourself, then running setup with the new root. An
+  old workspace map is left in place and reported, but only when it is a
+  toolkit-generated map (recognized by its generated header) that Git does not
+  track; `sync` never deletes it.
+- **Orientation file.** The orientation file (`CLAUDE.md` or `AGENTS.md`) is
+  created only once, with the paths of the separate layout (`../../INDEX.md`,
+  `../<repository>/`, `../../worktrees/`). In the root layout, or when
+  `index_file` is set, edit it by hand; the installer does not rewrite it, and
+  its next steps remind you.
+- **`index_file`.** `workspace.json` takes an optional `"index_file"`: a plain
+  file name of letters, digits, `.`, `_` and `-` that ends in `.md`, does not
+  start with `.` and is not `index.md` or `README.md` (any case), for a
+  Documentation Repo that already uses `INDEX.md` for something else. The
+  default `INDEX.md` is not a valid value; omit the field instead.
+  Set it with `--workspace-index-file NAME`. Without the field the file is
+  `INDEX.md` and `workspace.json` keeps its bytes. The orientation file keeps
+  its separate-layout paths (see above); adjust the map name there by hand.
+
 ### Converting an Installation
 
 A single-repository installation (worktree location `repo`, `home` or
@@ -660,7 +720,7 @@ documentation workspace from the rerun menu ("make this the Documentation
 Repo"). The action explains the change, proposes the workspace root (the parent
 of `repos/` when the repository lies there, otherwise it asks), and asks for
 code repositories with the defaults of a Documentation Repo (`own`). The
-repository itself is never moved; `INDEX.md` records its path. The usual
+repository itself is never moved; the workspace map records its path. The usual
 preview and approvals follow: new team files (`team/README.md`, the orientation
 file, `workspace.json`, `project.json`), the diffs of existing files
 (`managed.json`, `.gitignore`) and the workspace folders and clones created by
@@ -800,7 +860,7 @@ A Documentation Repo task runs in two kinds of sessions:
   checkout. Task capture, research, design, plan, test plan and
   `/run-acceptance` write to `tasks/<slug>/` there, on any host.
   The Documentation Repo's orientation file (`CLAUDE.md` or `AGENTS.md`)
-  orients these sessions even without a skill: it points to `INDEX.md`, the
+  orients these sessions even without a skill: it points to the workspace map, the
   code repositories and the search boundary.
 - **Implementation sessions** also run in the Documentation Repo's checkout,
   on every host. The code worktrees are attached to the session, never opened
@@ -928,7 +988,7 @@ agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                 [--primary-name NAME] [--primary-role own|documentation]
                 [--include-optional SKILL]...
                 [--worktree-location repo|home|custom|workspace]
-                [--worktree-base PATH] [--workspace-root PATH]
+                [--worktree-base PATH] [--workspace-root PATH] [--workspace-index-file NAME]
                 [--workspace-repo NAME=URL[#BRANCH][:documentation|own|reference]]...
                 [--remove-workspace-repo NAME]...
                 [--worktree-copy PATH]... [--worktree-command CMD]... [--no-worktree]
@@ -951,6 +1011,7 @@ node .agentic-toolkit/bin/task.mjs start <slug> [--phase N] [--print]
 | `--primary-name NAME` | name of a new Primary Repository, or replaces the name derived from the URL |
 | `--primary-role own\|documentation` | role of the Primary Repository on first workspace setup; `documentation` makes it the [Documentation Repo](#documentation-repo) |
 | `--initial-commit` | approves the first commit of a repository created in this run |
+| `--workspace-index-file NAME` | sets `index_file` in `workspace.json`, the name of the workspace map (letters, digits, `.`, `_`, `-`, ending in `.md`, not starting with `.`; default `INDEX.md`); needs the `workspace.json` approval |
 | `--remove-workspace-repo NAME` | removes a `workspace.json` entry; the clone stays |
 
 `--primary-repo` and `--primary-name` apply only to a path without a Git
@@ -993,6 +1054,28 @@ pseudo-terminal smoke test through util-linux `script`. Its look in other
 terminals, Windows consoles and macOS is untested.
 
 ## Release Notes
+
+### 1.5.0
+
+- **Documentation Repo as Workspace Root.** The Documentation Repo's Git root
+  can be the Workspace Root (`--workspace-root` equal to the target, role
+  `documentation`). Setup proposes the `.gitignore` rules, `sync` checks all of
+  them before creating anything (`worktree.mjs` checks the rule for its own
+  worktree folder), setup and `sync` refuse tracked map or workspace-folder
+  paths, and the workspace map names `tasks/<slug>/` in the root. The
+  orientation file is created once with separate-layout paths; edit it by
+  hand. The separate layout works as in 1.4.0.
+  See [Documentation Repo as Workspace Root](#documentation-repo-as-workspace-root).
+- **`index_file`.** Optional field in `workspace.json` and flag
+  `--workspace-index-file` set the name of the workspace map (letters, digits,
+  `.`, `_`, `-`, ending in `.md`, not starting with `.`). Without it the
+  file stays `INDEX.md` and existing `workspace.json` files are unchanged.
+  After a rename, `sync` reports any old toolkit-generated map that Git does
+  not track and leaves it in place.
+- **Workspace lock.** `workspace.mjs sync --lock` records the branch and commit
+  of every other listed repository in `.agentic-toolkit/workspace.lock.json`;
+  `sync --locked` brings each clone to its locked commit, fast-forward only,
+  never past the lock.
 
 ### 1.4.0
 

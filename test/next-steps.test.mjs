@@ -16,3 +16,13 @@ test("a source repository cloned and switched to own in one run gets one worktre
   assert.equal(steps("lib-ref").length, 1, text);
   assert.equal(steps("product-a").length, 1, text);
 });
+
+test("root layout or a custom index_file adds a hint to adjust the orientation file", () => {
+  const base = { host: "claude-code", worktree: true, primaryName: "team-docs", primaryRole: "documentation" };
+  const rootLayout = renderNextSteps({ ...base, root: "/w", workspaceRoot: "/w" });
+  assert.match(rootLayout, /orientation file .*separate layout.*root layout/);
+  const custom = renderNextSteps({ ...base, root: "/w/repos/team-docs", workspaceRoot: "/w", indexFile: "MAP.md" });
+  assert.match(custom, /orientation file .*map name MAP\.md/);
+  const plain = renderNextSteps({ ...base, root: "/w/repos/team-docs", workspaceRoot: "/w" });
+  assert.doesNotMatch(plain, /orientation file/);
+});

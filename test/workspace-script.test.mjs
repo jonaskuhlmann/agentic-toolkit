@@ -67,6 +67,36 @@ function installWorkspace({ commit = true } = {}) {
 const head = (path) => git(path, ["rev-parse", "HEAD"], env);
 const refPath = (name) => join(workspace, "refs", name);
 
+/** Run a setup that needs shared-file approvals: preview, then rerun with every approval it asks for. */
+function setupApproved(run, flags) {
+  const preview = run(flags);
+  assert.equal(preview.status, 2, preview.stderr + preview.stdout);
+  const approvals = [...preview.stdout.matchAll(/approval required: (\S+)\n[\s\S]*?before_sha256=(\w+)\n {2}after_sha256=(\w+)/g)]
+    .flatMap(([, path, before, after]) => ["--approve-change", `${path}=${before}:${after}`]);
+  assert.ok(approvals.length, preview.stdout);
+  return run([...flags, ...approvals]);
+}
+
+describe("workspace index file", () => {
+  test("--workspace-index-file WORKSPACE.md: the map is written under that name, INDEX.md stays and is reported", () => {
+    installWorkspace();
+    assert.ok(existsSync(join(workspace, "INDEX.md")));
+    const result = setupApproved(setup, ["--worktree-location", "workspace", "--workspace-index-file", "WORKSPACE.md", "--non-interactive", "--authorize"]);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(JSON.parse(readFileSync(join(target, ".agentic-toolkit/workspace.json"), "utf8")).index_file, "WORKSPACE.md");
+    assert.ok(existsSync(join(workspace, "WORKSPACE.md")));
+    assert.ok(existsSync(join(workspace, "INDEX.md")), "the script deletes nothing");
+    assert.match(result.stdout, /old workspace map INDEX\.md left in place/);
+    assert.match(result.stdout, /workspace map: .*WORKSPACE\.md/);
+    // A later sync and a rerun without the flag keep the name.
+    const again = script("sync");
+    assert.match(again.stdout, /workspace index: .*WORKSPACE\.md/);
+    const keep = setup(["--worktree-location", "workspace", "--non-interactive", "--authorize"]);
+    assert.equal(keep.status, 0, keep.stderr + keep.stdout);
+    assert.equal(JSON.parse(readFileSync(join(target, ".agentic-toolkit/workspace.json"), "utf8")).index_file, "WORKSPACE.md");
+  });
+});
+
 describe("workspace setup", () => {
   test("creates folders, clones the listed references and writes the configuration and INDEX.md", () => {
     const result = installWorkspace({ commit: false });
