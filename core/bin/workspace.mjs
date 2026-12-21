@@ -7,7 +7,9 @@
 // The repositories are listed in the shared, committed .agentic-toolkit/workspace.json;
 // being listed there is the authorization to clone. The personal workspace root is
 // workspace_root in .agentic-toolkit/local.json. Layout below the workspace root:
-//   INDEX.md                        generated map, rewritten by every sync
+//   INDEX.md                        generated map (name set by index_file), rewritten by every sync
+// (Root layout: when the workspace root is the documentation repository's own checkout,
+// the folders below lie inside it and must be Git-ignored; sync checks that first.)
 //   repos/<repository>/             documentation and own repositories (main checkouts)
 //   refs/<repository>/              reference repositories (read-only for agents)
 //   worktrees/<repository>/<slug>/  one worktree per task
@@ -86,10 +88,35 @@ export function validName(value) {
   return typeof value === "string" && value.length <= 100 && NAME.test(value) && value !== "." && value !== "..";
 }
 
+export const DEFAULT_INDEX_FILE = "INDEX.md";
+
+/**
+ * A valid name for the generated workspace map: a plain file name ending in .md, no
+ * path separator, and not index.md or README.md (any case), which belong to the repositories.
+ */
+export function validIndexFile(name) {
+  return typeof name === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/i.test(name) &&
+    !["index.md", "readme.md"].includes(name.toLowerCase());
+}
+
+/** Why a name is no valid index_file; the default name gets a hint that the field can be omitted. */
+export function indexFileProblem(name) {
+  const rule = "must be a plain file name of letters, digits, '.', '_' or '-' that ends in .md, does not start with '.', and is not index.md or README.md (any case)";
+  if (name === DEFAULT_INDEX_FILE) return `${rule}; ${DEFAULT_INDEX_FILE} is already the default, omit the field`;
+  return rule;
+}
+
 /** Validate a workspace configuration object; return a normalized copy. */
 export function validateWorkspace(value) {
-  if (!isObject(value) || Object.keys(value).join(",") !== "repositories" || !Array.isArray(value.repositories)) {
-    throw new WorkspaceError("workspace configuration requires exactly the field repositories (a list)");
+  const keys = isObject(value) ? Object.keys(value).join(",") : "";
+  if (!isObject(value) || (keys !== "repositories" && keys !== "index_file,repositories" && keys !== "repositories,index_file") ||
+    !Array.isArray(value.repositories)) {
+    throw new WorkspaceError("workspace configuration requires the field repositories (a list) and allows the optional field index_file");
+  }
+  if ("index_file" in value && !validIndexFile(value.index_file)) {
+    throw new WorkspaceError(
+      `index_file ${indexFileProblem(value.index_file)}: ${JSON.stringify(value.index_file)}`,
+    );
   }
   const seen = new Set();
   let documentation = null;
@@ -114,7 +141,7 @@ export function validateWorkspace(value) {
     }
     return { name: entry.name, url: entry.url, branch: entry.branch, role: entry.role };
   });
-  return { repositories };
+  return "index_file" in value ? { index_file: value.index_file, repositories } : { repositories };
 }
 
 // ---------------------------------------------------------------------------
@@ -377,6 +404,8 @@ function realOrSelf(path) {
  * documentation entry is matched first, then the own entries.
  */
 export function findSelf(repositories, root, workspaceRoot) {
+  // Root layout: the workspace root is this checkout, which is the documentation repository.
+  if (isRootLayout(workspaceRoot, root)) return documentationEntry(repositories);
   for (const role of PRIMARY_ROLES) {
     const candidates = repositories.filter((entry) => entry.role === role);
     const match = candidates.find((entry) => realOrSelf(repositoryPath(workspaceRoot, entry)) === root) ??
@@ -384,6 +413,11 @@ export function findSelf(repositories, root, workspaceRoot) {
     if (match) return match;
   }
   return null;
+}
+
+/** True when the workspace root is the checkout itself (the documentation repository as root). */
+export function isRootLayout(workspaceRoot, root) {
+  return realOrSelf(workspaceRoot) === realOrSelf(root);
 }
 
 /** The listed documentation repository, or null (1.1.0 workspaces list none). */
@@ -428,13 +462,17 @@ export function loadContext(root, local = null) {
   }
   const configPath = join(root, ".agentic-toolkit", "workspace.json");
   if (!existsSync(configPath)) throw new WorkspaceError("no .agentic-toolkit/workspace.json; rerun agentic-toolkit setup with --worktree-location workspace");
-  const { repositories } = validateWorkspace(readJson(configPath, ".agentic-toolkit/workspace.json"));
-  const workspaceRoot = local.workspace_root;
+  const { repositories, index_file: indexFile = DEFAULT_INDEX_FILE } = validateWorkspace(readJson(configPath, ".agentic-toolkit/workspace.json"));
+  const rootLayout = isRootLayout(local.workspace_root, root);
+  const workspaceRoot = rootLayout ? root : local.workspace_root;
   const self = findSelf(repositories, root, workspaceRoot);
   if (!self) {
     throw new WorkspaceError(`this repository (${root}) is not listed as a documentation or own repository in .agentic-toolkit/workspace.json`);
   }
   const documentation = documentationEntry(repositories);
+  if (rootLayout && !documentation) {
+    throw new WorkspaceError("the workspace root is this repository, which must be listed as the documentation repository in .agentic-toolkit/workspace.json");
+  }
   if (documentation && documentation !== self) {
     throw new WorkspaceError(`the documentation repository ${documentation.name} is the Primary Repository; run this script from its checkout`);
   }
@@ -443,7 +481,7 @@ export function loadContext(root, local = null) {
     self: entry === self,
     path: entry === self ? root : repositoryPath(workspaceRoot, entry),
   }));
-  return { root, workspaceRoot, repositories: entries, self: entries.find((entry) => entry.self) };
+  return { root, workspaceRoot, rootLayout, indexFile, repositories: entries, self: entries.find((entry) => entry.self) };
 }
 
 /** Current commit, branch, and ahead/behind against origin/<branch> from local refs only. */
@@ -619,8 +657,8 @@ function writeWorkspaceLock(context, out, now) {
   return 0;
 }
 
-/** Render <workspace>/INDEX.md from the repository rows (deterministic for given rows and time). */
-export function renderIndex(workspaceRoot, rows, generatedAt) {
+/** Render the workspace map (<workspace>/INDEX.md or index_file) from the repository rows (deterministic for given rows and time). */
+export function renderIndex(workspaceRoot, rows, generatedAt, { rootLayout = false } = {}) {
   const cell = (value) => String(value).replaceAll("|", "\\|");
   const documentation = rows.find((row) => row.role === "documentation");
   const lines = [
@@ -638,7 +676,7 @@ export function renderIndex(workspaceRoot, rows, generatedAt) {
   for (const row of rows) {
     lines.push(`| ${cell(row.name)} | ${row.role} | \`${cell(toPosix(row.path))}\` | ${cell(row.branch)} | ${row.commit ? `\`${row.commit}\`` : "missing"} | ${cell(row.url)} |`);
   }
-  const outside = rows.filter((row) => PRIMARY_ROLES.includes(row.role) && toPosix(row.path) !== toPosix(join(workspaceRoot, ROLE_DIRS.own, row.name)));
+  const outside = rootLayout ? [] : rows.filter((row) => PRIMARY_ROLES.includes(row.role) && toPosix(row.path) !== toPosix(join(workspaceRoot, ROLE_DIRS.own, row.name)));
   lines.push("");
   for (const row of outside) {
     const label = row.role === "documentation" ? "Documentation repository" : "Own repository";
@@ -655,7 +693,22 @@ export function renderIndex(workspaceRoot, rows, generatedAt) {
     "  researched; cite those commits. When a clone has moved on, read the pinned state",
     "  with `git -C <ref> show <commit>:<path>` or `git -C <ref> grep <pattern> <commit>`.",
   );
-  if (documentation) {
+  if (documentation && rootLayout) {
+    lines.push(
+      `- \`${documentation.name}\` is the documentation repository and the workspace root itself: task`,
+      `  artifacts live in \`tasks/<slug>/\` in this root on its \`${documentation.branch}\` branch, never in a task worktree.`,
+      "- Code changes happen only in `worktrees/<repository>/<slug>/` of a code repository;",
+      "  code repositories carry no toolkit files.",
+      `- A code worktree has no \`tasks/\`: \`tasks/<slug>/${LOCK_NAME}\` in this root pins the`,
+      "  reference commits, with paths relative to this root, and",
+      "  `status.json` there binds the task's code repositories to one branch.",
+      "- `repos/`, `refs/` and `worktrees/` are Git-ignored in this repository; never commit them.",
+      "- Search only `repos/`, `refs/` and `worktrees/` under this root, never parent folders,",
+      "  other workspaces or repository remote URLs: no `git --git-dir=<remote>` and no fetch",
+      "  for research. Report anything not found there as not in this workspace.",
+      "- Another task's worktree is out of scope unless the user names it.",
+    );
+  } else if (documentation) {
     lines.push(
       `- \`${documentation.name}\` is the documentation repository: task artifacts live in`,
       `  \`repos/${documentation.name}/tasks/<slug>/\` on its \`${documentation.branch}\` branch, never in a task worktree.`,
@@ -683,12 +736,68 @@ export function isoWithOffset(date = new Date()) {
     `${pad(date.getMinutes())}:${pad(date.getSeconds())}${offset >= 0 ? "+" : "-"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
 
+/** Ignore rules the root layout needs, probed with a file below each folder. */
+export function rootLayoutProbes(indexFile = DEFAULT_INDEX_FILE) {
+  return [...WORKSPACE_FOLDERS.map((folder) => `${folder}/x`), indexFile];
+}
+
+/** Tracked paths that root layout would overwrite or shadow: the index file and anything under repos/, refs/, worktrees/. */
+export function trackedRootLayoutPaths(root, indexFile = DEFAULT_INDEX_FILE) {
+  const listed = git(root, "ls-files", "-z", "--", ...WORKSPACE_FOLDERS.map((folder) => `:(literal)${folder}`), `:(literal)${indexFile}`);
+  return listed.status === 0 ? listed.stdout.split("\0").filter(Boolean) : [];
+}
+
+export function trackedRootLayoutMessage(tracked, indexFile = DEFAULT_INDEX_FILE) {
+  const shown = tracked.slice(0, 3).join(", ") + (tracked.length > 3 ? `, and ${tracked.length - 3} more` : "");
+  const hint = tracked.includes(indexFile)
+    ? `; the workspace map would overwrite ${indexFile}: choose another name with --workspace-index-file <NAME>`
+    : "; move them out of repos/, refs/ and worktrees/ first";
+  return `root layout: Git tracks ${shown}${hint}. Nothing was created`;
+}
+
+function requireIgnored(root, paths, indexFile = DEFAULT_INDEX_FILE) {
+  const tracked = trackedRootLayoutPaths(root, indexFile);
+  if (tracked.length) throw new WorkspaceError(trackedRootLayoutMessage(tracked, indexFile));
+  const missing = paths.filter((path) => git(root, "check-ignore", "-q", "--no-index", "--", path).status !== 0);
+  if (missing.length) {
+    throw new WorkspaceError(
+      `root layout: ${missing.join(", ")} not ignored by Git in ${root}; add /repos/, /refs/, /worktrees/ and /${indexFile} to .gitignore ` +
+      "(agentic-toolkit setup proposes them), then rerun sync. Nothing was created",
+    );
+  }
+}
+
+const GENERATED_MAP_HEADER = /^# Team Workspace\n\nGenerated by `\.agentic-toolkit\/bin\/workspace\.mjs sync` at /;
+
+/** Toolkit-generated maps in the workspace root under another name than the current one, untracked by Git. */
+function leftBehindMaps(context) {
+  let names;
+  try {
+    names = readdirSync(context.workspaceRoot);
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const name of names.sort()) {
+    if (name === context.indexFile || !/^[^/\\]+\.md$/.test(name)) continue;
+    const path = join(context.workspaceRoot, name);
+    try {
+      if (!lstatSync(path).isFile() || !GENERATED_MAP_HEADER.test(readFileSync(path, "utf8").slice(0, 200).replaceAll("\r\n", "\n"))) continue;
+    } catch {
+      continue;
+    }
+    if (git(context.workspaceRoot, "ls-files", "--error-unmatch", "--", name).status === 0) continue;
+    found.push(name);
+  }
+  return found;
+}
+
 function writeIndex(context) {
   const rows = context.repositories.map((entry) => {
     const state = inspect(entry);
     return { ...entry, commit: state.commit ?? null };
   });
-  writeFileNew(join(context.workspaceRoot, "INDEX.md"), renderIndex(context.workspaceRoot, rows, isoWithOffset()), { replace: true });
+  writeFileNew(join(context.workspaceRoot, context.indexFile), renderIndex(context.workspaceRoot, rows, isoWithOffset(), { rootLayout: context.rootLayout }), { replace: true });
 }
 
 function writeFileNew(path, text, { replace = false } = {}) {
@@ -705,15 +814,16 @@ function writeFileNew(path, text, { replace = false } = {}) {
 
 /**
  * Create the workspace folders, clone missing repositories, fast-forward existing ones
- * and regenerate INDEX.md. Each failing repository is reported and left unchanged.
+ * and regenerate the workspace map (INDEX.md or index_file). Each failing repository is reported and left unchanged.
  * mode "lock" then writes workspace.lock.json when every repository synced; mode
  * "locked" brings every locked repository to its recorded commit instead of the tip.
  * @returns {number} count of failed repositories (and, for "lock", unlockable ones)
  */
 export function sync(context, { out = (text) => process.stdout.write(text), mode = null, now = new Date() } = {}) {
-  if (isWithinPath(context.workspaceRoot, context.root)) {
+  if (isWithinPath(context.workspaceRoot, context.root) && !context.rootLayout) {
     throw new WorkspaceError(`workspace root must be outside this repository: ${context.workspaceRoot}`);
   }
+  if (context.rootLayout) requireIgnored(context.root, rootLayoutProbes(context.indexFile), context.indexFile);
   const pins = mode === "locked" ? readWorkspaceLock(context.root).repositories : null;
   for (const folder of WORKSPACE_FOLDERS) mkdirSync(join(context.workspaceRoot, folder), { recursive: true });
   let failures = 0;
@@ -738,7 +848,10 @@ export function sync(context, { out = (text) => process.stdout.write(text), mode
     }
   }
   writeIndex(context);
-  out(`workspace index: ${join(context.workspaceRoot, "INDEX.md")}\n`);
+  out(`workspace index: ${join(context.workspaceRoot, context.indexFile)}\n`);
+  for (const name of leftBehindMaps(context)) {
+    out(`old workspace map ${name} left in place; delete it when nothing uses it\n`);
+  }
   if (mode === "lock") {
     if (failures) out(`${WORKSPACE_LOCK_PATH} not written: sync stopped for ${failures} repositor${failures === 1 ? "y" : "ies"}\n`);
     else failures += writeWorkspaceLock(context, out, now);

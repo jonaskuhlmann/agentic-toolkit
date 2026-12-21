@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
-import { findSelf, isoWithOffset, validBranch, validUrl } from "../core/bin/workspace.mjs";
+import { findSelf, isoWithOffset, validBranch, validIndexFile, validUrl } from "../core/bin/workspace.mjs";
 import { InvalidRecord, loadLocalPreferences } from "../lib/managed-state.mjs";
 import { resolveLocation } from "../lib/worktree-config.mjs";
 import {
@@ -103,6 +103,32 @@ describe("repository validation", () => {
     for (const branch of ["", "-x", "a..b", "a b", "a~1", "a:b", "x.lock", "/x", "x/", "a@{1}"]) {
       assert.equal(validBranch(branch), false, branch);
     }
+  });
+
+  test("index_file: valid names, invalid names, round trip, no field without it", () => {
+    for (const name of ["WORKSPACE.md", "map.md", "Workspace-Map.MD", "a.b.md"]) assert.ok(validIndexFile(name), name);
+    for (const name of ["", "x", "x.txt", ".md/", "a/b.md", "a\\b.md", "../x.md", "index.md", "INDEX.md", "Index.Md", "README.md", "readme.MD", "*.md", "a*.md", "!x.md", "#x.md", ".hidden.md", "a b.md", "a\nb.md", "a\n/x.md", "[a].md", "a?.md", 5, null]) {
+      assert.equal(validIndexFile(name), false, String(name));
+    }
+    const repositories = [entry("product-a", "own")];
+    const withName = { index_file: "WORKSPACE.md", repositories };
+    assert.deepEqual(validateRepositories(withName), withName);
+    assert.throws(() => validateRepositories({ index_file: "index.md", repositories }), InvalidRecord);
+    assert.throws(() => validateRepositories({ index_file: "a/b.md", repositories }), InvalidRecord);
+    assert.throws(() => validateRepositories({ index_file: "x.md", repositories, other: 1 }), InvalidRecord);
+    const bytes = serializeWorkspace({ indexFile: "WORKSPACE.md", repositories });
+    assert.equal(bytes.toString(), `${JSON.stringify(withName, null, 2)}\n`);
+    mkdirSync(join(scratch, ".agentic-toolkit"), { recursive: true });
+    writeFileSync(join(scratch, ".agentic-toolkit", "workspace.json"), bytes);
+    assert.deepEqual(readWorkspace(scratch), withName);
+  });
+
+  test("without index_file serializeWorkspace writes the 1.4.0 bytes", () => {
+    const repositories = [entry("product-a", "own"), entry("producer-x")];
+    const legacy = `${JSON.stringify({ repositories }, null, 2)}\n`;
+    assert.equal(serializeWorkspace({ repositories }).toString(), legacy);
+    assert.equal(serializeWorkspace({ indexFile: undefined, repositories }).toString(), legacy);
+    assert.deepEqual(validateRepositories({ repositories }), { repositories });
   });
 
   test("normalizes a valid list", () => {

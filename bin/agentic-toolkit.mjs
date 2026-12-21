@@ -80,7 +80,7 @@ import {
   workspaceOutputs,
 } from "../lib/workspace-config.mjs";
 import { CancelledError, UiError, createUi } from "../lib/ui/index.mjs";
-import { validBranch, validName, validUrl } from "../core/bin/workspace.mjs";
+import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.mjs";
 
 const USAGE = `usage: agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                        [--mode single|workspace] [--primary-repo URL[#BRANCH]] [--primary-name NAME]
@@ -90,6 +90,7 @@ const USAGE = `usage: agentic-toolkit [target] [--operation setup|generate] [--h
                        [--worktree-base PATH] [--workspace-root PATH]
                        [--workspace-repo NAME=URL[#BRANCH][:documentation|own|reference]]...
                        [--remove-workspace-repo NAME]...
+                       [--workspace-index-file NAME.md]
                        [--worktree-copy PATH]...
                        [--worktree-command CMD]... [--no-worktree]
                        [--output-dir PATH] [--approve-change PATH=BEFORE:AFTER]...
@@ -114,6 +115,8 @@ An existing installation (target in the Primary Repository or a Workspace Root)
 opens a menu: add, remove or sync repositories, update the toolkit, change
 settings. Flags select the update without the menu; --workspace-repo adds and
 --remove-workspace-repo removes a workspace.json entry (the clone stays).
+--workspace-index-file names the generated workspace map (default INDEX.md): letters,
+digits, '.', '_' or '-', ending in .md, not starting with '.', not index.md or README.md.
 `;
 
 const OPTIONS = {
@@ -129,6 +132,7 @@ const OPTIONS = {
   "workspace-root": { type: "string" },
   "workspace-repo": { type: "string", multiple: true, default: [] },
   "remove-workspace-repo": { type: "string", multiple: true, default: [] },
+  "workspace-index-file": { type: "string" },
   "worktree-copy": { type: "string", multiple: true, default: [] },
   "worktree-command": { type: "string", multiple: true, default: [] },
   "include-optional": { type: "string", multiple: true, default: [] },
@@ -180,7 +184,14 @@ export function parseCliArgs(argv) {
   const addedNames = values["workspace-repo"].map((value) => value.slice(0, Math.max(0, value.indexOf("="))));
   const both = removals.filter((name) => addedNames.includes(name));
   if (both.length) throw new UsageError(`argument --remove-workspace-repo: not allowed with --workspace-repo for the same name: ${both.join(", ")}`);
-  const workspaceFlags = values["workspace-root"] !== undefined || values["workspace-repo"].length > 0 || removals.length > 0;
+  const indexFile = values["workspace-index-file"];
+  if (indexFile !== undefined && !validIndexFile(indexFile)) {
+    throw new UsageError(
+      `argument --workspace-index-file: ${indexFileProblem(indexFile)}: '${indexFile}'`,
+    );
+  }
+  const workspaceFlags = values["workspace-root"] !== undefined || values["workspace-repo"].length > 0 || removals.length > 0 ||
+    indexFile !== undefined;
   const mode = values.mode;
   if (mode !== undefined && !MODES.includes(mode)) {
     throw new UsageError(`argument --mode: invalid choice: '${mode}' (choose from 'single', 'workspace')`);
@@ -195,19 +206,19 @@ export function parseCliArgs(argv) {
   }
   const primaryFlags = values["primary-repo"] !== undefined || values["primary-name"] !== undefined;
   if (mode === "single" && (primaryFlags || workspaceFlags || location === "workspace")) {
-    throw new UsageError("argument --mode single: not allowed with --primary-repo, --primary-name, --workspace-root, --workspace-repo, --remove-workspace-repo or --worktree-location workspace");
+    throw new UsageError("argument --mode single: not allowed with --primary-repo, --primary-name, --workspace-root, --workspace-repo, --remove-workspace-repo, --workspace-index-file or --worktree-location workspace");
   }
   if ((mode === "workspace" || primaryFlags) && (noWorktree || values["worktree-base"] !== undefined || (location !== undefined && location !== "workspace"))) {
     throw new UsageError("arguments --mode workspace, --primary-repo and --primary-name: not allowed with --no-worktree, --worktree-base or another --worktree-location");
   }
   if (noWorktree && workspaceFlags) {
-    throw new UsageError("argument --no-worktree: not allowed with --workspace-root, --workspace-repo or --remove-workspace-repo");
+    throw new UsageError("argument --no-worktree: not allowed with --workspace-root, --workspace-repo, --remove-workspace-repo or --workspace-index-file");
   }
   if (workspaceFlags && values["worktree-base"] !== undefined) {
-    throw new UsageError("argument --worktree-base: not allowed with --workspace-root, --workspace-repo or --remove-workspace-repo");
+    throw new UsageError("argument --worktree-base: not allowed with --workspace-root, --workspace-repo, --remove-workspace-repo or --workspace-index-file");
   }
   if (workspaceFlags && location !== undefined && location !== "workspace") {
-    throw new UsageError("arguments --workspace-root, --workspace-repo and --remove-workspace-repo apply only to --worktree-location workspace");
+    throw new UsageError("arguments --workspace-root, --workspace-repo, --remove-workspace-repo and --workspace-index-file apply only to --worktree-location workspace");
   }
   // The worktree workflow is part of the default selection; --include-optional
   // setup-worktree stays accepted as a no-op alias.
@@ -227,6 +238,7 @@ export function parseCliArgs(argv) {
     workspaceRoot: values["workspace-root"],
     workspaceRepo: values["workspace-repo"],
     removeWorkspaceRepo: removals,
+    workspaceIndexFile: indexFile,
     worktreeCopy: values["worktree-copy"],
     worktreeCommand: values["worktree-command"],
     includeOptional,
@@ -250,24 +262,53 @@ async function valueOr(value, label, nonInteractive, ask) {
   return ask();
 }
 
-/** Return new .gitignore bytes that ignore local settings, or null when already ignored. */
-function ensureLocalIgnore(root) {
-  if (isTracked(root, LOCAL_PATH)) {
+/** Ignore rules of the root layout, each with a path probe that the rule must ignore. */
+const rootLayoutIgnores = (indexFile) => [
+  { probe: "repos/x", rule: "/repos/" },
+  { probe: "refs/x", rule: "/refs/" },
+  { probe: "worktrees/x", rule: "/worktrees/" },
+  { probe: indexFile, rule: `/${indexFile}` },
+];
+
+/**
+ * Return new .gitignore bytes that ignore local settings (and, in the root layout, the
+ * workspace folders and the index), or null when everything is already ignored.
+ */
+function ensureIgnores(root, { local = true, rootLayout = false, indexFile = DEFAULT_INDEX_FILE } = {}) {
+  if (local && isTracked(root, LOCAL_PATH)) {
     throw new CliError("local settings path is tracked; refusing to write personal preferences");
   }
-  if (checkIgnore(root, LOCAL_PATH, { noIndex: true })) return null;
+  if (rootLayout) {
+    const tracked = trackedRootLayoutPaths(root, indexFile);
+    if (tracked.length) throw new CliError(trackedRootLayoutMessage(tracked, indexFile).replace(/\. Nothing was created$/, ". Nothing was written"));
+  }
+  const wanted = [];
+  if (local && !checkIgnore(root, LOCAL_PATH, { noIndex: true })) wanted.push({ rule: LOCAL_PATH, local: true });
+  if (rootLayout) {
+    for (const item of rootLayoutIgnores(indexFile)) if (!checkIgnore(root, item.probe, { noIndex: true })) wanted.push(item);
+  }
+  if (!wanted.length) return null;
   const ignorePath = join(root, ".gitignore");
   if (existsSync(ignorePath) && lstatSync(ignorePath).isSymbolicLink()) {
     throw new CliError(".gitignore is a symlink; refusing to modify it");
   }
   const current = existsSync(ignorePath) ? readFileSync(ignorePath) : Buffer.alloc(0);
   const lines = current.toString("latin1").split(/\r\n|\r|\n/);
-  if (lines.includes(LOCAL_PATH)) {
-    throw new CliError(".gitignore contains a rule that does not effectively ignore local settings");
+  for (const item of wanted) {
+    if (lines.includes(item.rule)) {
+      throw new CliError(item.local
+        ? ".gitignore contains a rule that does not effectively ignore local settings"
+        : `.gitignore contains ${item.rule}, which does not effectively ignore it (a later negation?)`);
+    }
   }
   const last = current.length ? current[current.length - 1] : null;
   const separator = last === null || last === 0x0a || last === 0x0d ? "" : "\n";
-  return Buffer.concat([current, Buffer.from(`${separator}${LOCAL_PATH}\n`, "ascii")]);
+  return Buffer.concat([current, Buffer.from(`${separator}${wanted.map((item) => item.rule).join("\n")}\n`, "ascii")]);
+}
+
+/** True when the workspace root is the target itself (root layout). */
+function sameDirectory(left, right) {
+  return resolveLoose(left) === resolveLoose(right);
 }
 
 const NO_BOOTSTRAP = Object.freeze({ copy: [], commands: [] });
@@ -406,7 +447,8 @@ async function promptLocation(ui, nonInteractive, mode) {
 async function worktreeSettings(root, profile, preferences, args, ui, out, mode) {
   if (!args.includeOptional.includes(WORKTREE_SKILL)) return null;
   const workspaceFlags = args.workspaceRoot !== undefined || args.workspaceRepo.length > 0 ||
-    Boolean(args.removeWorkspaceRepo?.length) || Boolean(args.addRepositories?.length) || args.primaryRole !== undefined;
+    Boolean(args.removeWorkspaceRepo?.length) || Boolean(args.addRepositories?.length) || args.primaryRole !== undefined ||
+    args.workspaceIndexFile !== undefined;
   // An explicit single mode leaves a saved workspace location behind.
   const saved = mode === "single" && preferences.worktree_location === "workspace" ? undefined : preferences.worktree_location;
   const location = args.worktreeLocation
@@ -429,7 +471,8 @@ async function worktreeSettings(root, profile, preferences, args, ui, out, mode)
   const self = workspace ? selfRepository(workspace.repositories, root, workspace.root) : undefined;
   const repository = self?.name;
   const directory = resolveLocation({ root, worktreesDir: profile.worktreesDir, location, base, repository });
-  if (location !== "repo" && isWithin(resolveLoose(directory), root)) {
+  const rootLayout = Boolean(workspace) && sameDirectory(workspace.root, root);
+  if (location !== "repo" && !rootLayout && isWithin(resolveLoose(directory), root)) {
     throw new CliError(`worktree location ${location} resolves inside the target working tree: ${directory}`);
   }
   // The documentation repository never gets a task worktree; only its code repositories do.
@@ -437,7 +480,7 @@ async function worktreeSettings(root, profile, preferences, args, ui, out, mode)
     ? `Worktree location: workspace (${join(workspace.root, "worktrees")}/<repository>/<slug>; ` +
       `code repositories only: worktree.mjs <slug> --repo <repository>)\n`
     : `Worktree location: ${location} (${directory}/<slug>)\n`);
-  if (workspace) out(describeWorkspace(workspace.root, root, workspace.repositories));
+  if (workspace) out(describeWorkspace(workspace.root, root, workspace.repositories, workspace.indexFile));
   const bootstrap = await confirmBootstrap(root, args, ui, out);
   // Another location keeps an existing shared workspace.json and its script as they
   // are, so a teammate's personal location choice never proposes deleting them.
@@ -450,7 +493,7 @@ async function worktreeSettings(root, profile, preferences, args, ui, out, mode)
     : readRepoBootstraps(root);
   return {
     location, base, directory, bootstrap, repoBootstraps,
-    workspace: workspace ?? (kept && { kept: true, repositories: kept.repositories }),
+    workspace: workspace ?? (kept && { kept: true, repositories: kept.repositories, indexFile: kept.index_file }),
   };
 }
 
@@ -563,7 +606,19 @@ async function workspaceSettings(root, preferences, args, ui, out) {
     : await ui.input({ message: "workspace root", initial: proposed ?? undefined }));
   if (!answer) throw new CliError("missing required value: workspace root (pass --workspace-root)");
   const workspaceRoot = resolveLoose(expandHome(answer));
-  if (isWithin(workspaceRoot, root)) throw new CliError("workspace root must be outside the target working tree");
+  // The workspace root may be the target itself when the target is the Documentation Repo
+  // (root layout); any other root inside the target stays an error, also for own repositories.
+  const rootLayout = sameDirectory(workspaceRoot, root);
+  if (rootLayout) {
+    const documentationRole = existing
+      ? Boolean(documentationEntry(existing.repositories)) || (Boolean(args.convert) && args.primaryRole === "documentation")
+      : (args.primaryRole ?? askedRole) === "documentation";
+    if (!documentationRole) {
+      throw new CliError("workspace root must be outside the target working tree (the root may be the target itself only for a Documentation Repo)");
+    }
+  } else if (isWithin(workspaceRoot, root)) {
+    throw new CliError("workspace root must be outside the target working tree");
+  }
   const listedSelf = existing ? selfRepository(existing.repositories, root, workspaceRoot) : null;
   // The conversion (D8) turns an own Primary Repository into the documentation one; the
   // other direction stays unsupported.
@@ -588,6 +643,7 @@ async function workspaceSettings(root, preferences, args, ui, out) {
   const roleMoves = await planRoleMoves(workspaceRoot, listedRoot, additions, root, args, ui, out);
   const removals = args.removeWorkspaceRepo ?? [];
   let repositories;
+  const indexFile = args.workspaceIndexFile ?? existing?.index_file;
   if (existing && !additions.length && !removals.length) {
     out(`Workspace repositories: keeping ${WORKSPACE_CONFIG_PATH} (${existing.repositories.map((entry) => `${entry.name}: ${entry.role}`).join(", ")})\n`);
     repositories = existing.repositories;
@@ -630,7 +686,7 @@ async function workspaceSettings(root, preferences, args, ui, out) {
       "the documentation repository is always the Primary Repository (run setup in its checkout)",
     );
   }
-  return { root: workspaceRoot, repositories, previous: existing, roleMoves };
+  return { root: workspaceRoot, repositories, indexFile, previous: existing, roleMoves };
 }
 
 /**
@@ -1002,7 +1058,8 @@ async function runSetup(root, profile, preferences, args, {
   const shared = Boolean(project) || self?.role === "documentation";
   const updatedPreferences = updatedPreferencesFor(preferences, profile.profileId, worktree, shared);
   const preferencesChanged = !samePreferences(preferences, updatedPreferences);
-  const ignoreContent = preferencesChanged ? ensureLocalIgnore(root) : null;
+  const rootLayout = worktree?.location === "workspace" && sameDirectory(worktree.base, root);
+  const ignoreContent = preferencesChanged || rootLayout ? ensureIgnores(root, { local: preferencesChanged, rootLayout, indexFile: worktree?.workspace?.indexFile ?? DEFAULT_INDEX_FILE }) : null;
   const approvals = parseApprovals(args.approveChange, "setup");
   const deletionApprovals = parseDeletionApprovals(args.approveDelete, "setup");
   // Every setup installs the task status script; every task skill records its state.
@@ -1010,7 +1067,7 @@ async function runSetup(root, profile, preferences, args, {
   if (worktree) for (const [path, content] of worktreeOutputs(worktree.bootstrap)) extraOutputs.set(path, content);
   if (worktree) for (const [path, content] of repoBootstrapOutputs(worktree.repoBootstraps)) extraOutputs.set(path, content);
   if (worktree?.workspace) {
-    for (const [path, content] of workspaceOutputs({ repositories: worktree.workspace.repositories })) extraOutputs.set(path, content);
+    for (const [path, content] of workspaceOutputs({ indexFile: worktree.workspace.indexFile, repositories: worktree.workspace.repositories })) extraOutputs.set(path, content);
   }
   if (shared) {
     for (const [path, content] of projectOutputs(projectFor(profile.profileId, args.includeOptional, project))) extraOutputs.set(path, content);
@@ -1064,7 +1121,7 @@ async function runSetup(root, profile, preferences, args, {
     return 2;
   }
   // Clones of repositories whose role changed move between repos/ and refs/ (D6); the
-  // sync below rewrites INDEX.md.
+  // sync below rewrites the workspace map.
   const movedToOwn = [];
   const sourcesToClone = worktree?.location === "workspace" && self?.role === "documentation"
     ? worktree.workspace.repositories
@@ -1125,6 +1182,7 @@ async function runSetup(root, profile, preferences, args, {
     root,
     host: profile.profileId,
     workspaceRoot,
+    indexFile: worktree?.workspace?.indexFile,
     commit,
     uncommitted: (!commit?.commit && written.some((path) => path !== LOCAL_PATH)) || followUp.length > 0,
     newSources: worktree?.location === "workspace" && self?.role === "documentation"
@@ -1282,7 +1340,7 @@ const MODE_LABELS = { workspace: "Team workspace (recommended)", single: "Single
 function flagMode(args) {
   if (args.mode) return args.mode;
   const workspace = args.worktreeLocation === "workspace" || args.workspaceRoot !== undefined || args.workspaceRepo.length > 0 ||
-    args.removeWorkspaceRepo?.length > 0 ||
+    args.removeWorkspaceRepo?.length > 0 || args.workspaceIndexFile !== undefined ||
     args.primaryRepo !== undefined || args.primaryName !== undefined || args.primaryRole !== undefined;
   if (workspace) return "workspace";
   if (args.noWorktree || args.worktreeBase !== undefined || args.worktreeLocation !== undefined) return "single";

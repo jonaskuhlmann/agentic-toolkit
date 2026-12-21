@@ -57,7 +57,8 @@ The `workspace` location sets up a persistent team workspace next to the target:
 own repositories in `<workspace>/repos/`, read-only reference repositories of
 other products in `<workspace>/refs/`, one worktree per task in
 `<workspace>/worktrees/<repository>/<task-slug>/`, and a generated
-`<workspace>/INDEX.md`. The workspace root defaults to the parent of `repos/`
+workspace map in `<workspace>/` (`INDEX.md`, or the `index_file` set in
+`workspace.json`). The workspace root defaults to the parent of `repos/`
 when the target lies in `<workspace>/repos/`; otherwise setup asks for it. Setup
 never moves the target repository.
 
