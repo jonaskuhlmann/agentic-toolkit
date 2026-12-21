@@ -116,7 +116,8 @@ choose `home` or `custom` if that affects the project.
 The `workspace` location keeps the team's own repositories in
 `<workspace_root>/repos/`, read-only reference repositories in
 `<workspace_root>/refs/`, task worktrees in `<workspace_root>/worktrees/`, and a
-generated map in `<workspace_root>/INDEX.md`. Setup lists the repositories in the
+generated map in the workspace root (named by `index_file` in `workspace.json`,
+default `INDEX.md`). Setup lists the repositories in the
 shared, committed `.agentic-toolkit/workspace.json`; being listed there authorizes
 cloning. Agents never edit `workspace.json` or write into `refs/`. To add a
 repository, the user extends that list (or reruns setup with `--workspace-repo`);

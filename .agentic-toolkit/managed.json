@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "toolkit_version": "1.4.0",
+  "toolkit_version": "1.5.0",
   "files": {
     ".agentic-toolkit/bin/task.mjs": {
       "profile_id": "claude-code",
@@ -8,7 +8,7 @@
     },
     ".agentic-toolkit/bin/worktree.mjs": {
       "profile_id": "claude-code",
-      "output_sha256": "f20442816f4c514e5e352f65ba790b1a84f33caefdd7135dbb004ec3e2869ddb"
+      "output_sha256": "18cd9e5d9ab2948987f6d3c90ac7b2075c89cb6d6f6d1f5691fb8130319df222"
     },
     ".agentic-toolkit/worktree.json": {
       "profile_id": "claude-code",
@@ -112,7 +112,7 @@
     },
     ".claude/skills/create-research/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "356254731e6c463a2d1867223531d08e5da4e1352747d77aa5473ab9349ad57b"
+      "output_sha256": "6ae8c0bccd4b8987976d3e6f4123edf64e5ae3f26f91dc9be3730d3d9a1926b2"
     },
     ".claude/skills/create-research/references/research_final_answer.md": {
       "profile_id": "claude-code",
@@ -344,11 +344,11 @@
     },
     ".claude/skills/setup-worktree/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "18b0f945a900c3980c4134d3a204c27f2e9370ef33822870a5d670d579b0bf32"
+      "output_sha256": "0bc0bdedb95ea76cf1eb294abcee69e2b1a89179c62be088c223ea1d8a878d9c"
     },
     ".claude/skills/setup/SKILL.md": {
       "profile_id": "claude-code",
-      "output_sha256": "c1d4455039b8ab45cb7a93a591430b247a7d8a24df4efad7f5ef676139076948"
+      "output_sha256": "ee1fc2f1a129996be3797d879d871483e6b28b5ee8416e0ea5162cf194298cad"
     },
     ".claude/skills/show-me/SKILL.md": {
       "profile_id": "claude-code",

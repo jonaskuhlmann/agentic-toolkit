@@ -325,6 +325,12 @@ export async function plan(argv, cwd = process.cwd()) {
   if (inside && git(root, "check-ignore", "-q", "--", relative(root, path).split("\\").join("/")).status !== 0) {
     throw new WorktreeError(`worktree directory is not Git-ignored: ${path}; rerun setup to install its .gitignore`);
   }
+  // A code repository's worktree inside the documentation checkout (root layout) must be
+  // ignored there, or it shows up as untracked; this holds with --no-sync too.
+  if (code && within(path, mainCheckout) &&
+      git(mainCheckout, "check-ignore", "-q", "--", relative(mainCheckout, path).split("\\").join("/")).status !== 0) {
+    throw new WorktreeError(`worktree directory is not Git-ignored in ${mainCheckout}: ${path}; rerun setup to install its .gitignore`);
+  }
   if (entryExists(path)) throw new WorktreeError(`worktree path already exists; nothing changed: ${path}`);
 
   const branchExists = git(root, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`).status === 0;
