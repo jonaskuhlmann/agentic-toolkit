@@ -18,14 +18,17 @@ import { spawnSync } from "node:child_process";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { ScriptError } from "../shared/errors.ts";
+import { ScriptError, errorMessage } from "../shared/errors.ts";
 import { entryExists } from "../shared/files.ts";
-import { git } from "../shared/git.ts";
+import type { Out } from "../shared/output.ts";
+import type { PreparedBind } from "../task/bind.ts";
 import { WorktreeError } from "./errors.ts";
 import { gitOrFail, resolveStart } from "./plan.ts";
+import type { CreatePlan } from "./plan.ts";
 import { taskCall, workspaceCall } from "./siblings.ts";
+import type { TaskModule } from "./siblings.ts";
 
-export function describe(planned, out) {
+export function describe(planned: CreatePlan, out: Out) {
   out(`repository: ${planned.root}\n`);
   if (planned.documentationRoot) out(`documentation repository: ${planned.documentationRoot} (stays on its branch)\n`);
   out(`location: ${planned.location}\n`);
@@ -58,8 +61,8 @@ export function describe(planned, out) {
 }
 
 /** Copy configured files that are missing in the worktree; never overwrite. */
-export function copyFiles(planned, out) {
-  const failures = [];
+export function copyFiles(planned: Pick<CreatePlan, "root" | "path" | "copy">, out: Out) {
+  const failures: string[] = [];
   for (const relative of planned.copy) {
     const source = join(planned.root, ...relative.split("/"));
     const destination = join(planned.path, ...relative.split("/"));
@@ -77,7 +80,7 @@ export function copyFiles(planned, out) {
       out(`copied: ${relative}\n`);
     } catch (error) {
       failures.push(relative);
-      out(`failed copy: ${relative}: ${error.message}\n`);
+      out(`failed copy: ${relative}: ${errorMessage(error)}\n`);
     }
   }
   return failures;
@@ -88,7 +91,7 @@ export function copyFiles(planned, out) {
  * Returns false when the binding could not be recorded although it should have been
  * (the worktree stays); a missing status.json only prints the next step.
  */
-export function recordSingleBinding(planned, top, taskDirectory, out) {
+export function recordSingleBinding(planned: CreatePlan, top: string, taskDirectory: string, out: Out) {
   const init = `bun .agentic-toolkit/bin/task.ts status ${planned.slug} --init`;
   const bindCommand = `bun .agentic-toolkit/bin/task.ts bind ${planned.slug} --branch ${planned.branch}`;
   if (!existsSync(join(taskDirectory, "status.json"))) {
@@ -112,14 +115,17 @@ export function recordSingleBinding(planned, top, taskDirectory, out) {
   return true;
 }
 
-export function execute(planned, { out = (text) => process.stdout.write(text), stdio = "inherit" } = {}) {
+export function execute(
+  planned: CreatePlan,
+  { out = (text) => process.stdout.write(text), stdio = "inherit" }: { out?: Out; stdio?: "inherit" | "pipe" | "ignore" } = {},
+) {
   describe(planned, out);
   if (planned.dryRun) {
     out("Dry run; nothing changed.\n");
     return 0;
   }
   if (planned.workspace) {
-    const failures = workspaceCall(planned, (workspace, context) => workspace.sync(context, { out }));
+    const failures = workspaceCall(planned.workspace, (workspace, context) => workspace.sync(context, { out }));
     if (failures) {
       out("Workspace sync failed; no branch or worktree was created. Resolve the listed repositories and rerun, or pass --no-sync.\n");
       return 1;
@@ -127,15 +133,17 @@ export function execute(planned, { out = (text) => process.stdout.write(text), s
     // The sync may have fast-forwarded the starting branch; start from its new commit.
     if (!planned.branchExists) planned = { ...planned, startCommit: resolveStart(planned.root, planned.from) };
   }
-  let prepared = null;
+  let task: { module: TaskModule; prepared: PreparedBind } | null = null;
   if (planned.task) {
     // The sync may have brought a teammate's binding: check again before creating.
-    const { module } = planned.task;
-    prepared = taskCall(module, () => module.prepareBind(planned.documentationRoot, planned.slug, planned.repository, { branch: planned.branch }));
+    const { module, prepared: { root, repository } } = planned.task;
+    const { slug, branch } = planned;
+    task = { module, prepared: taskCall(module, () => module.prepareBind(root, slug, repository, { branch })) };
   }
   if (entryExists(planned.path)) throw new WorktreeError(`worktree path already exists; nothing changed: ${planned.path}`);
   mkdirSync(dirname(planned.path), { recursive: true });
-  if (planned.branchExists) {
+  // Only a branch that does not exist yet has a start commit.
+  if (planned.startCommit === null) {
     gitOrFail(planned.root, "worktree", "add", planned.path, planned.branch);
   } else {
     gitOrFail(planned.root, "worktree", "add", "-b", planned.branch, planned.path, planned.startCommit);
@@ -148,11 +156,12 @@ export function execute(planned, { out = (text) => process.stdout.write(text), s
   out(`created worktree: ${top} on branch ${branch}\n`);
 
   let taskDirectory;
-  if (planned.task) {
+  if (task) {
     // Task artifacts stay in the documentation repository; the code worktree gets no tasks/.
-    taskDirectory = join(planned.documentationRoot, "tasks", planned.slug);
+    const { module, prepared } = task;
+    taskDirectory = join(prepared.root, "tasks", planned.slug);
     try {
-      taskCall(planned.task.module, () => planned.task.module.bind(prepared, { out }));
+      taskCall(module, () => module.bind(prepared, { out }));
     } catch (error) {
       if (!(error instanceof ScriptError)) throw error;
       out(`binding not recorded: ${error.message}\nWorktree created; record the binding with: ` +
@@ -171,7 +180,7 @@ export function execute(planned, { out = (text) => process.stdout.write(text), s
   }
   if (planned.workspace) {
     try {
-      workspaceCall(planned, (workspace, context) => workspace.lock(context, taskDirectory, { out }));
+      workspaceCall(planned.workspace, (workspace, context) => workspace.lock(context, taskDirectory, { out }));
     } catch (error) {
       if (!(error instanceof ScriptError)) throw error;
       out(`refs.lock not written: ${error.message}\nWorktree created; pin the references with: bun .agentic-toolkit/bin/workspace.ts lock tasks/${planned.slug}\n`);

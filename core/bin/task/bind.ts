@@ -12,13 +12,20 @@ import { basename, dirname, join } from "node:path";
 import { ScriptError } from "../shared/errors.ts";
 import { isObject, realOrSelf } from "../shared/files.ts";
 import { git, worktreeList } from "../shared/git.ts";
+import type { Out } from "../shared/output.ts";
 import { SLUG } from "../shared/task-slug.ts";
 import { branchPrefix, readSetting } from "../shared/team-settings.ts";
 import { TaskError, TaskUsageError } from "./errors.ts";
 import { CLOSED, describeStatus, gitUser, localDate, newStatus, readStatus, taskDirectoryOf, validRepositoryName, writeStatus } from "./status.ts";
 
+/** A checked bind, ready to be recorded. */
+export type PreparedBind = {
+  root: string; slug: string; taskDirectory: string; repository: string | null;
+  branch: string; rebind: boolean; by: string;
+};
+
 /** Throw unless .agentic-toolkit/workspace.json lists the repository as an own (code) repository. */
-export function requireCodeRepository(root, name) {
+export function requireCodeRepository(root: string, name: string) {
   const workspace = readSetting(root, "workspace.json");
   if (workspace === null) {
     throw new TaskError(`bind needs .agentic-toolkit/workspace.json listing ${name} as an own repository`);
@@ -26,7 +33,8 @@ export function requireCodeRepository(root, name) {
   if (!isObject(workspace) || !Array.isArray(workspace.repositories)) {
     throw new TaskError(".agentic-toolkit/workspace.json must hold a repositories list");
   }
-  const entry = workspace.repositories.find((item) => isObject(item) && item.name === name);
+  const repositories: unknown[] = workspace.repositories;
+  const entry = repositories.find((item): item is Record<string, unknown> => isObject(item) && item.name === name);
   if (!entry) throw new TaskError(`${name} is not listed in .agentic-toolkit/workspace.json`);
   if (entry.role !== "own") {
     throw new TaskError(`${name} is listed as ${entry.role}; a task binds only own (code) repositories`);
@@ -34,7 +42,7 @@ export function requireCodeRepository(root, name) {
 }
 
 /** True when .agentic-toolkit/workspace.json lists a documentation repository. */
-export function inDocumentationWorkspace(root) {
+export function inDocumentationWorkspace(root: string) {
   const workspace = readSetting(root, "workspace.json");
   return isObject(workspace) && Array.isArray(workspace.repositories) &&
     workspace.repositories.some((item) => isObject(item) && item.role === "documentation");
@@ -45,13 +53,13 @@ export function inDocumentationWorkspace(root) {
  * legacy state) and is open, the repository is an own repository of the workspace,
  * the branch is valid and matches the task's bound branch unless rebind is set, and
  * the Git user name is known. Returns the prepared bind with the resolved branch.
- * @param {string} root working tree holding tasks/<slug>/ and .agentic-toolkit/
- * @param {string} slug
- * @param {string|null} repository workspace.json name of the code repository; null records
+ * @param root working tree holding tasks/<slug>/ and .agentic-toolkit/
+ * @param repository workspace.json name of the code repository; null records
  *   only the task branch of a single repository (not allowed in a documentation workspace)
- * @param {{branch?: string, rebind?: boolean}} [options]
  */
-export function prepareBind(root, slug, repository, { branch, rebind = false } = {}) {
+export function prepareBind(
+  root: string, slug: string, repository: string | null, { branch, rebind = false }: { branch?: string; rebind?: boolean } = {},
+): PreparedBind {
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   if (repository !== null && !validRepositoryName(repository)) throw new TaskUsageError(`invalid repository name: ${JSON.stringify(repository)}`);
   if (rebind && branch === undefined) throw new TaskUsageError("--rebind requires --branch with the new branch");
@@ -84,9 +92,10 @@ export function prepareBind(root, slug, repository, { branch, rebind = false } =
  * Record a prepared bind in status.json: set the branch, add the repository, and
  * append one history entry per change (a rebind names the old and new branch).
  * The status is read again, so a change since prepareBind is kept.
- * @returns {"created"|"updated"|"unchanged"}
  */
-export function bind(prepared, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+export function bind(
+  prepared: PreparedBind, { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {},
+): "created" | "updated" | "unchanged" {
   const { slug, taskDirectory, repository, branch, by } = prepared;
   const read = readStatus(taskDirectory);
   if (read.source === "none") {
@@ -122,12 +131,12 @@ export function bind(prepared, { out = (text) => process.stdout.write(text), now
  * Other checkouts of a single repository that hold their own copy of
  * tasks/<slug>/status.json: the main checkout and the worktree on the bound branch,
  * each only when that copy exists. The checkout at root itself is left out.
- * @returns {string[]} working-tree roots
+ * Returns working-tree roots.
  */
-export function bindingMirrors(root, slug, branch) {
+export function bindingMirrors(root: string, slug: string, branch: string) {
   const main = mainRootOf(root);
   const seen = new Set([realOrSelf(root)]);
-  const mirrors = [];
+  const mirrors: string[] = [];
   const candidates = [main, ...worktreeList(main).filter((item) => item.branch === branch).map((item) => item.path)];
   for (const path of candidates) {
     const real = realOrSelf(path);
@@ -143,9 +152,11 @@ export function bindingMirrors(root, slug, branch) {
  * copies of status.json, so task.ts check blocks from the main checkout as well.
  * A copy that cannot be bound (closed task, other branch without --rebind) is
  * reported and left unchanged. A repository binding has no mirrors.
- * @returns {number} copies that could not be bound
+ * Returns the number of copies that could not be bound.
  */
-export function bindMirrors(prepared, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+export function bindMirrors(
+  prepared: PreparedBind, { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {},
+) {
   if (prepared.repository !== null) return 0;
   let failed = 0;
   for (const mirror of bindingMirrors(prepared.root, prepared.slug, prepared.branch)) {
@@ -162,7 +173,7 @@ export function bindMirrors(prepared, { out = (text) => process.stdout.write(tex
 }
 
 /** Main working-tree root (also from a linked worktree); the working root for other layouts. */
-export function mainRootOf(root) {
+export function mainRootOf(root: string) {
   const common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir");
   return common.status === 0 && basename(common.stdout) === ".git" ? realOrSelf(dirname(common.stdout)) : root;
 }

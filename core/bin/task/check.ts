@@ -16,32 +16,38 @@ import { entryExists, isObject } from "../shared/files.ts";
 import { git, worktreeList } from "../shared/git.ts";
 import { SLUG } from "../shared/task-slug.ts";
 import { HOST_DIRS, readSetting } from "../shared/team-settings.ts";
+import type { WorkspaceContext } from "../workspace/context.ts";
 import { mainRootOf } from "./bind.ts";
 import { missingWorktreeFix, switchFix } from "./check-fix.ts";
 import { compareVersions, count, currentBranch, hasCommit, lsRemote, managedVersionAt, worktreeOf } from "./check-git.ts";
 import { TaskUsageError } from "./errors.ts";
 import { CLOSED, readStatus, taskDirectoryOf, workingRoot } from "./status.ts";
 
+export type GitCommand = { cwd: string; args: string[] };
+export type Fix = { description: string; commands: GitCommand[] };
+export type Finding = { level: "ok" | "info" | "warn" | "block"; subject: string; text: string; notes: string[]; fix: Fix | null };
+/** What a finding offers: a fix, or notes on how to resolve it by hand. */
+export type FixOption = { notes?: string[]; fix?: Fix | null };
+export type AddFinding = (level: Finding["level"], subject: string, text: string, option?: FixOption) => void;
+type Shown = (path: string) => string;
+
 /** The sibling workspace script when installed (workspace location), else null. */
-export async function loadWorkspaceModule() {
+export async function loadWorkspaceModule(): Promise<typeof import("../workspace.ts") | null> {
   const url = new URL("../workspace.ts", import.meta.url);
   if (!existsSync(fileURLToPath(url))) return null;
   return import(url.href);
 }
 
 /**
- * Inspect a task against the workspace. Returns the findings in report order; each is
- * { level: "ok"|"info"|"warn"|"block", subject, text, notes: string[], fix: null |
- * { description, commands: [{ cwd, args }] } }. Reads only.
- * @param {string} cwd any directory inside the working tree that holds tasks/<slug>/
- * @param {string} slug
+ * Inspect a task against the workspace. Returns the findings in report order. Reads only.
+ * @param cwd any directory inside the working tree that holds tasks/<slug>/
  */
-export async function inspectTask(cwd, slug) {
+export async function inspectTask(cwd: string, slug: string) {
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   const root = workingRoot(cwd);
   const read = readStatus(taskDirectoryOf(root, slug));
-  const findings = [];
-  const add = (level, subject, text, { notes = [], fix = null } = {}) => findings.push({ level, subject, text, notes, fix });
+  const findings: Finding[] = [];
+  const add: AddFinding = (level, subject, text, { notes = [], fix = null } = {}) => findings.push({ level, subject, text, notes, fix });
 
   if (read.source === "none") {
     add("warn", "status", `tasks/${slug}/ has no status.json; create it with: task.ts status ${slug} --init`);
@@ -60,8 +66,8 @@ export async function inspectTask(cwd, slug) {
 
   const main = mainRootOf(root);
   const workspace = await loadWorkspaceModule();
-  let context = null;
-  let contextError = workspace ? null : ".agentic-toolkit/bin/workspace.ts is not installed";
+  let context: WorkspaceContext | null = null;
+  let contextError: string | null = workspace ? null : ".agentic-toolkit/bin/workspace.ts is not installed";
   if (workspace) {
     try {
       context = workspace.loadContext(main);
@@ -70,7 +76,7 @@ export async function inspectTask(cwd, slug) {
       contextError = error.message;
     }
   }
-  const shown = (path) => {
+  const shown = (path: string) => {
     if (!context) return path;
     const rest = relative(context.workspaceRoot, path);
     return rest && !rest.startsWith("..") && !isAbsolute(rest) ? rest.split("\\").join("/") : path;
@@ -79,7 +85,7 @@ export async function inspectTask(cwd, slug) {
   const binding = read.source === "file" ? read.status.binding : { branch: null, repositories: [] };
   if (binding.repositories.length && !context) {
     add("block", "binding", `cannot check the bound worktrees of ${binding.repositories.join(", ")}: ${contextError}`);
-  } else if (binding.repositories.length) {
+  } else if (read.source === "file" && binding.branch !== null && context && binding.repositories.length) {
     const responsible = read.status.responsible;
     for (const name of binding.repositories) checkRepository(context, slug, name, binding.branch, responsible, add, shown);
   }
@@ -104,15 +110,16 @@ export async function inspectTask(cwd, slug) {
  * Where worktree.ts puts the worktree of a single-repository task, or null when the
  * location cannot be resolved. Mirrors locationDir of worktree.ts.
  */
-export function taskWorktreePath(main, context, slug) {
+export function taskWorktreePath(main: string, context: WorkspaceContext | null, slug: string) {
   const local = readSetting(main, "local.json");
-  const location = isObject(local) ? local.worktree_location : null;
+  if (!isObject(local)) return null;
+  const location = local.worktree_location;
   const repository = basename(main);
   if (location === "workspace") return context ? join(context.workspaceRoot, "worktrees", context.self.name, slug) : null;
   if (location === "repo") {
     const project = readSetting(main, "project.json");
     const host = isObject(project) && Array.isArray(project.hosts) && project.hosts.length === 1 ? project.hosts[0] : local.host;
-    return HOST_DIRS[host] ? join(main, HOST_DIRS[host], "worktrees", slug) : null;
+    return HOST_DIRS[String(host)] ? join(main, HOST_DIRS[String(host)], "worktrees", slug) : null;
   }
   if (location === "home") return join(homedir(), ".agentic-toolkit", "workspaces", repository, slug);
   if (location === "custom" && typeof local.worktree_base === "string" && local.worktree_base) return join(local.worktree_base, repository, slug);
@@ -123,7 +130,9 @@ export function taskWorktreePath(main, context, slug) {
  * Rule for a branch-only binding (single repository): a worktree of the main checkout
  * is on the bound branch. Another branch or a missing worktree blocks.
  */
-export function checkTaskWorktree(main, context, slug, branch, responsible, add, shown) {
+export function checkTaskWorktree(
+  main: string, context: WorkspaceContext | null, slug: string, branch: string, responsible: string, add: AddFinding, shown: Shown,
+) {
   const registered = worktreeList(main).filter((item) => entryExists(item.path));
   const onBranch = registered.find((item) => item.branch === branch);
   if (onBranch) {
@@ -145,7 +154,9 @@ export function checkTaskWorktree(main, context, slug, branch, responsible, add,
 }
 
 /** Rules for one bound code repository: its main checkout and its task worktree. */
-export function checkRepository(context, slug, name, branch, responsible, add, shown) {
+export function checkRepository(
+  context: WorkspaceContext, slug: string, name: string, branch: string, responsible: string, add: AddFinding, shown: Shown,
+) {
   const entry = context.repositories.find((item) => item.name === name);
   if (!entry || entry.role !== "own") {
     add("block", name, `bound to the task, but not listed as an own repository in .agentic-toolkit/workspace.json`);
@@ -190,7 +201,7 @@ export function checkRepository(context, slug, name, branch, responsible, add, s
 }
 
 /** Rules for the documentation repository: behind origin, team files from a newer toolkit. */
-export function checkDocumentation(context, main, add) {
+export function checkDocumentation(context: WorkspaceContext, main: string, add: AddFinding) {
   const { name, branch } = context.self;
   let remote = lsRemote(main, branch);
   let note = "";

@@ -1,8 +1,15 @@
+import type { Out } from "../shared/output.ts";
 import { TaskError } from "./errors.ts";
 import { describeStatus, gitUser, localDate, newStatus, readStatus, transition, writeStatus } from "./status.ts";
+import type { TaskState, TaskStatus } from "./status.ts";
+
+export type StatusChange = {
+  root: string; slug: string; taskDirectory: string; init: boolean;
+  state: TaskState | undefined; responsible: string | undefined; assignees: string[] | undefined;
+};
 
 /** Show or change the status of a task; return the exit code. */
-export function changeStatus(planned, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+export function changeStatus(planned: StatusChange, { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {}) {
   const read = readStatus(planned.taskDirectory);
   const changes = planned.init || planned.state !== undefined || planned.responsible !== undefined || planned.assignees !== undefined;
   if (!changes) {
@@ -20,18 +27,18 @@ export function changeStatus(planned, { out = (text) => process.stdout.write(tex
   const by = gitUser(planned.root);
   const today = localDate(now);
   // A new task, or a legacy task whose frontmatter state becomes its first entry.
-  const status = read.source === "file"
+  const status: TaskStatus = read.source === "file"
     ? structuredClone(read.status)
     : newStatus(read, by, today, { responsible: planned.responsible, assignees: planned.assignees });
 
-  const notes = [];
+  const notes: string[] = [];
   if (read.source === "file") {
     if (planned.responsible !== undefined && planned.responsible !== status.responsible) {
       status.history.push({ state: status.state, on: today, by, change: `responsible ${status.responsible} -> ${planned.responsible}` });
       status.responsible = planned.responsible;
     }
     if (planned.assignees !== undefined && planned.assignees.join(",") !== status.assignees.join(",")) {
-      const list = (names) => (names.length ? names.join(", ") : "nobody");
+      const list = (names: string[]) => (names.length ? names.join(", ") : "nobody");
       status.history.push({ state: status.state, on: today, by, change: `assignees ${list(status.assignees)} -> ${list(planned.assignees)}` });
       status.assignees = planned.assignees;
     }

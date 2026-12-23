@@ -7,16 +7,26 @@ import { git } from "../shared/git.ts";
 import { HOST_DIRS } from "../shared/team-settings.ts";
 import { WorktreeError } from "./errors.ts";
 import { readJson } from "./plan.ts";
+import type { WorkspaceHandle } from "./siblings.ts";
 
-export const LOCATIONS = ["repo", "home", "custom", "workspace"];
+export const LOCATIONS = ["repo", "home", "custom", "workspace"] as const;
 
-export function loadLocation(root) {
+export type Location = (typeof LOCATIONS)[number];
+/** The personal .agentic-toolkit/local.json once its location is confirmed. */
+export type Local = Record<string, unknown> & { worktree_location: Location };
+
+export function isLocal(value: unknown): value is Local {
+  const locations: readonly unknown[] = LOCATIONS;
+  return isObject(value) && locations.includes(value.worktree_location);
+}
+
+export function loadLocation(root: string) {
   const path = join(root, ".agentic-toolkit", "local.json");
   if (!existsSync(path)) {
     throw new WorktreeError("no worktree location configured; rerun agentic-toolkit setup without --no-worktree");
   }
   const local = readJson(path, ".agentic-toolkit/local.json");
-  if (!isObject(local) || !LOCATIONS.includes(local.worktree_location)) {
+  if (!isLocal(local)) {
     throw new WorktreeError("no valid worktree_location in .agentic-toolkit/local.json; rerun agentic-toolkit setup without --no-worktree");
   }
   return local;
@@ -26,7 +36,7 @@ export function loadLocation(root) {
  * The host: the team host from .agentic-toolkit/project.json when it exists, else the
  * personal host in local.json (1.1.0 installations). Returns the host and its source.
  */
-export function loadHost(root, local) {
+export function loadHost(root: string, local: Local) {
   const project = loadProject(root);
   if (project === null) return { host: local.host, source: ".agentic-toolkit/local.json" };
   if (!isObject(project) || !Array.isArray(project.hosts) || project.hosts.length !== 1 || typeof project.hosts[0] !== "string") {
@@ -36,7 +46,7 @@ export function loadHost(root, local) {
 }
 
 /** The team settings of .agentic-toolkit/project.json, or null when the file does not exist. */
-export function loadProject(root) {
+export function loadProject(root: string) {
   const path = join(root, ".agentic-toolkit", "project.json");
   return existsSync(path) ? readJson(path, ".agentic-toolkit/project.json") : null;
 }
@@ -45,7 +55,7 @@ export function loadProject(root) {
  * The own (code) repository that --repo names, with its main checkout: only in a
  * workspace whose Primary Repository is the documentation repository.
  */
-export function codeRepository(workspace, name) {
+export function codeRepository(workspace: WorkspaceHandle | null, name: string) {
   if (!workspace) throw new WorktreeError("--repo requires the workspace location (worktree_location workspace in .agentic-toolkit/local.json)");
   const { context } = workspace;
   if (context.self.role !== "documentation") {
@@ -67,14 +77,15 @@ export function codeRepository(workspace, name) {
 }
 
 /** Directory receiving <slug> worktrees; mirrors resolveLocation in lib/worktree-config.mjs. */
-export function locationDir(root, local, workspace = null, code = null) {
+export function locationDir(root: string, local: Local, workspace: WorkspaceHandle | null = null, code: string | null = null) {
   if (local.worktree_location === "workspace") {
+    if (!workspace) throw new WorktreeError("workspace location requires a workspace context");
     return join(workspace.context.workspaceRoot, "worktrees", code ?? workspace.context.self.name);
   }
   const repository = basename(root);
   if (local.worktree_location === "repo") {
     const { host, source } = loadHost(root, local);
-    const hostDir = HOST_DIRS[host];
+    const hostDir = HOST_DIRS[String(host)];
     if (!hostDir) throw new WorktreeError(`unknown host in ${source}: ${host}`);
     return join(root, hostDir, "worktrees");
   }

@@ -14,48 +14,64 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { errorMessage } from "../shared/errors.ts";
 import { entryExists, isObject, within } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
 import { SLUG } from "../shared/task-slug.ts";
 import { branchPrefix } from "../shared/team-settings.ts";
 import { WorktreeError, WorktreeUsageError } from "./errors.ts";
+import type { PreparedBind } from "../task/bind.ts";
 import { codeRepository, loadLocation, locationDir } from "./location.ts";
+import type { Location } from "./location.ts";
 import { loadTaskModule, taskCall, workspaceContext } from "./siblings.ts";
+import type { TaskModule, WorkspaceHandle } from "./siblings.ts";
 import { defaultBranch } from "./stale.ts";
 
 export const BOOTSTRAP_PATH = ".agentic-toolkit/worktree.json";
 
-/** Bootstrap steps of an own (code) repository, kept in the documentation repository. */
-export const repoBootstrapPath = (name) => `.agentic-toolkit/worktree-repos/${name}.json`;
+export type Bootstrap = { copy: string[]; commands: string[] };
+/** How a single-repository task gets its binding. */
+export type SingleBinding = { recorded: boolean; module: TaskModule | null };
+export type StalePlan = { help?: undefined; listStale: true; root: string; defaultBranch: string };
+export type CreatePlan = {
+  help?: undefined; listStale?: undefined; root: string; singleBinding: SingleBinding | null;
+  documentationRoot: string | null; repository: string | null;
+  task: { module: TaskModule; prepared: PreparedBind } | null; slug: string; branch: string; path: string;
+  location: Location; branchExists: boolean; from: string; startCommit: string | null;
+  copy: string[]; commands: string[]; dryRun: boolean; workspace: WorkspaceHandle | null; noSync: boolean;
+};
 
-export function validRelative(value) {
+/** Bootstrap steps of an own (code) repository, kept in the documentation repository. */
+export const repoBootstrapPath = (name: string) => `.agentic-toolkit/worktree-repos/${name}.json`;
+
+export function validRelative(value: unknown): value is string {
   return (
     typeof value === "string" && value.length > 0 && !value.includes("\\") && !value.startsWith("/") &&
     !/^[A-Za-z]:/.test(value) && !value.split("/").some((part) => ["", ".", "..", ".git"].includes(part))
   );
 }
 
-export function loadBootstrap(root, relativePath = BOOTSTRAP_PATH) {
+export function loadBootstrap(root: string, relativePath = BOOTSTRAP_PATH): Bootstrap {
   const path = join(root, ...relativePath.split("/"));
   if (!existsSync(path)) return { copy: [], commands: [] };
   const config = readJson(path, relativePath);
   const keys = isObject(config) ? Object.keys(config).sort().join(",") : "";
   if (
-    keys !== "commands,copy" || !Array.isArray(config.copy) || !config.copy.every(validRelative) ||
+    !isObject(config) || keys !== "commands,copy" || !Array.isArray(config.copy) || !config.copy.every(validRelative) ||
     !Array.isArray(config.commands) || !config.commands.every((command) => typeof command === "string" && command.trim() && !/[\r\n]/.test(command))
   ) {
     throw new WorktreeError(`${relativePath} must hold only copy (relative paths) and commands (strings)`);
   }
-  return { copy: config.copy, commands: config.commands.map((command) => command.trim()) };
+  return { copy: config.copy, commands: config.commands.map((command: string) => command.trim()) };
 }
 
-export function resolveStart(root, ref) {
+export function resolveStart(root: string, ref: string) {
   const resolved = git(root, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
   if (resolved.status !== 0) throw new WorktreeError(`starting ref does not resolve to a commit: ${ref}`);
   return resolved.stdout;
 }
 
-export async function plan(argv, cwd = process.cwd()) {
+export async function plan(argv: string[], cwd = process.cwd()): Promise<CreatePlan | StalePlan | { help: true }> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -72,7 +88,7 @@ export async function plan(argv, cwd = process.cwd()) {
       strict: true,
     });
   } catch (error) {
-    throw new WorktreeUsageError(error.message);
+    throw new WorktreeUsageError(errorMessage(error));
   }
   const { values, positionals } = parsed;
   if (values.help) return { help: true };
@@ -149,7 +165,7 @@ export async function plan(argv, cwd = process.cwd()) {
     startCommit = resolveStart(root, values.from ?? "HEAD");
   }
   // Single repository: the binding is written when the starting ref already holds the task's status.json.
-  let singleBinding = null;
+  let singleBinding: SingleBinding | null = null;
   if (!code) {
     const ref = branchExists ? `refs/heads/${branch}` : startCommit;
     const taskUrl = new URL("../task.ts", import.meta.url);
@@ -179,16 +195,16 @@ export async function plan(argv, cwd = process.cwd()) {
   };
 }
 
-export function readJson(path, label) {
+export function readJson(path: string, label: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new WorktreeError(`cannot read ${label}: ${error.message}`);
+    throw new WorktreeError(`cannot read ${label}: ${errorMessage(error)}`);
   }
 }
 
 /** Main working-tree root, also when invoked from a linked worktree. */
-export function mainRoot(cwd) {
+export function mainRoot(cwd: string) {
   const top = git(cwd, "rev-parse", "--show-toplevel");
   if (top.status !== 0) throw new WorktreeError(`not inside a Git working tree: ${cwd}`);
   const common = gitOrFail(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
@@ -196,7 +212,7 @@ export function mainRoot(cwd) {
   return realpathSync(dirname(common));
 }
 
-export function gitOrFail(cwd, ...args) {
+export function gitOrFail(cwd: string, ...args: string[]) {
   const result = git(cwd, ...args);
   if (result.status !== 0) throw new WorktreeError(`git ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
   return result.stdout;

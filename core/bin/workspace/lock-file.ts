@@ -7,12 +7,12 @@ import { join } from "node:path";
 
 import { isObject } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
+import type { Out } from "../shared/output.ts";
 import { validBranch, validName } from "./config.ts";
 import { inspect, readJson } from "./context.ts";
+import type { WorkspaceContext } from "./context.ts";
 import { WorkspaceError } from "./errors.ts";
-import { lock } from "./refs-lock.ts";
 import { isAncestor } from "./repository-sync.ts";
-import { sync } from "./sync.ts";
 
 export const WORKSPACE_LOCK_PATH = ".agentic-toolkit/workspace.lock.json";
 
@@ -20,11 +20,14 @@ export const WORKSPACE_LOCK_SCHEMA_VERSION = 1;
 
 export const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
+export type Pin = { branch: string; commit: string };
+export type WorkspaceLock = { schema_version: number; locked_at: string; repositories: Record<string, Pin> };
+
 /**
  * Validate a parsed workspace.lock.json: schema version, lock time, and per repository
  * its branch and full commit id. Throws WorkspaceError on the first problem.
  */
-export function validateWorkspaceLock(value) {
+export function validateWorkspaceLock(value: unknown): WorkspaceLock {
   const keys = ["schema_version", "locked_at", "repositories"];
   if (!isObject(value) || Object.keys(value).length !== keys.length || !keys.every((key) => key in value)) {
     throw new WorkspaceError("workspace.lock.json must hold exactly schema_version, locked_at and repositories");
@@ -40,11 +43,11 @@ export function validateWorkspaceLock(value) {
       throw new WorkspaceError(`workspace.lock.json: ${name} needs exactly a branch and a full commit id`);
     }
   }
-  return value;
+  return value as WorkspaceLock;
 }
 
 /** Parsed and validated workspace.lock.json of the checkout; WorkspaceError when absent or invalid. */
-export function readWorkspaceLock(root) {
+export function readWorkspaceLock(root: string) {
   const path = join(root, ...WORKSPACE_LOCK_PATH.split("/"));
   if (!existsSync(path)) throw new WorkspaceError(`no ${WORKSPACE_LOCK_PATH}; run workspace.ts sync --lock first`);
   return validateWorkspaceLock(readJson(path, WORKSPACE_LOCK_PATH));
@@ -54,10 +57,10 @@ export function readWorkspaceLock(root) {
  * Write workspace.lock.json with the commit of every listed repository except this
  * checkout, which holds the lock. Every commit must be on origin/<branch>, so others
  * can fetch it. A lock with the same commits stays untouched.
- * @returns {number} count of repositories that block the lock (0: written or unchanged)
+ * Returns the count of repositories that block the lock (0: written or unchanged).
  */
-export function writeWorkspaceLock(context, out, now) {
-  const repositories = {};
+export function writeWorkspaceLock(context: WorkspaceContext, out: Out, now: Date) {
+  const repositories: Record<string, Pin> = {};
   let blocked = 0;
   for (const entry of context.repositories.filter((item) => !item.self)) {
     const state = inspect(entry);
@@ -77,7 +80,7 @@ export function writeWorkspaceLock(context, out, now) {
     return blocked;
   }
   const path = join(context.root, ...WORKSPACE_LOCK_PATH.split("/"));
-  let previous = null;
+  let previous: WorkspaceLock | null = null;
   try {
     previous = validateWorkspaceLock(readJson(path, WORKSPACE_LOCK_PATH));
   } catch {
@@ -97,12 +100,12 @@ export function writeWorkspaceLock(context, out, now) {
 /** Local time as ISO 8601 with offset, for example 2026-11-12T14:03:00+01:00. */
 export function isoWithOffset(date = new Date()) {
   const offset = -date.getTimezoneOffset();
-  const pad = (value) => String(Math.floor(Math.abs(value))).padStart(2, "0");
+  const pad = (value: number) => String(Math.floor(Math.abs(value))).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:` +
     `${pad(date.getMinutes())}:${pad(date.getSeconds())}${offset >= 0 ? "+" : "-"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
 
-export function writeFileNew(path, text, { replace = false } = {}) {
+export function writeFileNew(path: string, text: string, { replace = false } = {}) {
   const flags = replace
     ? constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0)
     : constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);

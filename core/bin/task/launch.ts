@@ -5,16 +5,29 @@
 
 import { shellWord } from "./check-run.ts";
 import { TaskError } from "./errors.ts";
+import type { PlanPhase } from "./plan-phases.ts";
+
+export type PhaseWorktree = { repository: string; path: string };
+export type LaunchContext = {
+  slug: string; worktrees: PhaseWorktree[]; docRepo: string; taskDir: string; planPath: string;
+  phase: { number: number; title: string }; branch: string | null; verification?: PlanPhase["verification"];
+};
+export type Launch = {
+  host: string; label: string; cwd: string; command: string; args: string[];
+  prompt: string; attached: string[]; notes: string[];
+};
 
 /** Hosts the toolkit generates for; every host opens in the documentation repository. */
-export const LAUNCH_HOSTS = Object.freeze({
+export const LAUNCH_HOSTS: Readonly<Record<string, { label: string }>> = Object.freeze({
   "claude-code": { label: "Claude Code" },
   "copilot-vscode": { label: "Copilot in VS Code" },
   "codex-cli": { label: "Codex CLI" },
 });
 
 /** One line for the session's first prompt: plan, phase, task folder, worktrees, checks. */
-export function sessionPrompt({ slug, planPath, phase, taskDir, branch, worktrees, verification }) {
+export function sessionPrompt(
+  { slug, planPath, phase, taskDir, branch, worktrees, verification }: Omit<LaunchContext, "docRepo"> & Required<Pick<LaunchContext, "verification">>,
+) {
   const parts = [`Task ${slug}: implement phase ${phase.number} (${phase.title}) of ${planPath} with /implement-plan.`];
   parts.push(`Task folder: ${taskDir}; record progress and status there.`);
   parts.push(`Edit code only in the attached worktrees ${worktrees.map((item) => `${item.path} (${item.repository})`).join(", ")} on branch ${branch}; commit code per worktree and task files separately in the documentation repository.`);
@@ -26,20 +39,18 @@ export function sessionPrompt({ slug, planPath, phase, taskDir, branch, worktree
 }
 
 /**
- * How to open the implementation session; pure, starts nothing. Returns
- * { host, label, cwd, command, args, prompt, attached, notes }. Every host opens in
+ * How to open the implementation session; pure, starts nothing. Every host opens in
  * the documentation repository (its skills load there) and attaches the phase
  * worktrees: Claude Code `claude '<prompt>' --add-dir <worktree>...`, Copilot in VS
  * Code `code . --add <worktree>...` (the prompt is printed for the chat), Codex CLI
  * `codex '<prompt>' --add-dir <worktree>...` (prompt first, as for Claude Code, so a
  * multi-value --add-dir cannot take it as a directory). The runtime result of the attachment is
  * recorded in docs/host-compatibility.md.
- * @param {string} host claude-code | copilot-vscode | codex-cli
- * @param {{ slug: string, worktrees: {repository: string, path: string}[], docRepo: string,
- *   taskDir: string, planPath: string, phase: {number: number, title: string},
- *   branch: string, verification?: {repository: string, command: string}[] }} context
+ * @param host claude-code | copilot-vscode | codex-cli
  */
-export function launchCommand(host, { slug, worktrees, docRepo, taskDir, planPath, phase, branch, verification = [] }) {
+export function launchCommand(
+  host: string, { slug, worktrees, docRepo, taskDir, planPath, phase, branch, verification = [] }: LaunchContext,
+): Launch {
   const profile = LAUNCH_HOSTS[host];
   if (!profile) throw new TaskError(`unknown host: ${host} (choices: ${Object.keys(LAUNCH_HOSTS).join(", ")})`);
   if (!worktrees.length) throw new TaskError("task start needs at least one phase worktree");
@@ -66,6 +77,6 @@ export function launchCommand(host, { slug, worktrees, docRepo, taskDir, planPat
 }
 
 /** The launch as one shell line: cd <cwd> && <command> <args>. */
-export function launchLine(launch) {
+export function launchLine(launch: Launch) {
   return `cd ${shellWord(launch.cwd)} && ${[launch.command, ...launch.args].map(shellWord).join(" ")}`;
 }

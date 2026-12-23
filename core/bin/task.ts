@@ -12,14 +12,17 @@
 
 import { parseArgs } from "node:util";
 
-import { ScriptError } from "./shared/errors.ts";
+import { ScriptError, errorMessage } from "./shared/errors.ts";
+import type { Out } from "./shared/output.ts";
 import { SLUG } from "./shared/task-slug.ts";
 import { bind, bindMirrors, prepareBind } from "./task/bind.ts";
+import type { PreparedBind } from "./task/bind.ts";
 import { runCheck } from "./task/check-run.ts";
 import { TaskUsageError } from "./task/errors.ts";
 import { runStart } from "./task/start.ts";
 import { changeStatus } from "./task/status-command.ts";
-import { STATES, taskDirectoryOf, validIdentity, validRepositoryName, workingRoot } from "./task/status.ts";
+import type { StatusChange } from "./task/status-command.ts";
+import { STATES, isState, taskDirectoryOf, validIdentity, validRepositoryName, workingRoot } from "./task/status.ts";
 export { branchPrefix } from "./shared/team-settings.ts";
 export { bind, bindMirrors, prepareBind } from "./task/bind.ts";
 export { compareVersions } from "./task/check-git.ts";
@@ -36,9 +39,16 @@ const USAGE =
   "       task.ts check <slug> [--fix]\n" +
   "       task.ts start <slug> [--phase <n>] [--print]\n";
 
-export const COMMANDS = ["status", "bind", "check", "start"];
+export const COMMANDS = ["status", "bind", "check", "start"] as const;
 
-export function parseAssignees(value) {
+/** A parsed command line. */
+export type Command =
+  | { help?: undefined; command: "start"; cwd: string; slug: string; phase: number | undefined; print: boolean }
+  | { help?: undefined; command: "check"; cwd: string; slug: string; fix: boolean }
+  | { help?: undefined; command: "bind"; bind: PreparedBind }
+  | ({ help?: undefined; command: "status" } & StatusChange);
+
+export function parseAssignees(value: string) {
   const names = value.split(",").map((name) => name.trim()).filter(Boolean);
   for (const name of names) {
     if (!validIdentity(name)) throw new TaskUsageError(`invalid assignee: ${JSON.stringify(name)}`);
@@ -48,7 +58,7 @@ export function parseAssignees(value) {
 }
 
 /** Parse the command line; return the planned status, bind, check or start command. */
-export function plan(argv, cwd = process.cwd()) {
+export function plan(argv: string[], cwd = process.cwd()): Command | { help: true } {
   let parsed;
   try {
     parsed = parseArgs({
@@ -69,12 +79,13 @@ export function plan(argv, cwd = process.cwd()) {
       strict: true,
     });
   } catch (error) {
-    throw new TaskUsageError(error.message);
+    throw new TaskUsageError(errorMessage(error));
   }
   const { values, positionals } = parsed;
   if (values.help) return { help: true };
-  const [command, ...rest] = positionals;
-  if (!COMMANDS.includes(command)) throw new TaskUsageError(command ? `unknown command: ${command}` : "a command is required");
+  const [word, ...rest] = positionals;
+  const command = COMMANDS.find((name) => name === word);
+  if (!command) throw new TaskUsageError(word ? `unknown command: ${word}` : "a command is required");
   if (command === "start") {
     if (rest.length !== 1) throw new TaskUsageError("start requires exactly one task slug");
     if (values.init || values.rebind || values.fix || [values.state, values.responsible, values.assignees, values.branch].some((value) => value !== undefined)) {
@@ -115,7 +126,7 @@ export function plan(argv, cwd = process.cwd()) {
   const [slug] = rest;
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   if (values.init && values.state !== undefined) throw new TaskUsageError("--init starts at captured and takes no --state");
-  if (values.state !== undefined && !STATES.includes(values.state)) {
+  if (values.state !== undefined && !isState(values.state)) {
     throw new TaskUsageError(`unknown state: ${values.state} (choices: ${STATES.join(", ")})`);
   }
   if (values.responsible !== undefined && !validIdentity(values.responsible)) {
@@ -137,7 +148,7 @@ export function plan(argv, cwd = process.cwd()) {
 }
 
 /** Run a planned command; return the exit code (a promise for check and start). */
-export function execute(planned, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+export function execute(planned: Command, { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {}) {
   if (planned.command === "check") return runCheck(planned.cwd, planned.slug, { fix: planned.fix, out });
   if (planned.command === "start") return runStart(planned.cwd, planned.slug, { phase: planned.phase, print: planned.print, out, now });
   if (planned.command === "bind") {

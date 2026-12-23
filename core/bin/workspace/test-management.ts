@@ -17,15 +17,15 @@ export const TEST_MANAGEMENT_GROUPS = {
   step_statuses: ["passed", "failed", "blocked"],
 };
 
-export const DEPLOYMENTS = ["cloud", "data-center"];
+export const DEPLOYMENTS: readonly unknown[] = ["cloud", "data-center"];
 
-export const sameKeys = (value, keys) => {
+export const sameKeys = (value: object, keys: readonly string[]) => {
   const actual = Object.keys(value).sort();
   const expected = [...keys].sort();
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 };
 
-export const nonEmpty = (value) => typeof value === "string" && value.trim().length > 0;
+export const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 /**
  * Validate the team's test-management config against the documented contract of
@@ -33,7 +33,7 @@ export const nonEmpty = (value) => typeof value === "string" && value.trim().len
  * keys, schema_version 1, a known deployment, the documented sub-keys with a name
  * or null each, and a confirmation by a team member on a YYYY-MM-DD date.
  */
-export function validateTestManagement(value) {
+export function validateTestManagement(value: unknown): Record<string, unknown> {
   const label = "test-management config";
   if (!isObject(value) || !sameKeys(value, TEST_MANAGEMENT_KEYS)) {
     throw new WorkspaceError(`${label} requires exactly the fields ${TEST_MANAGEMENT_KEYS.join(", ")}`);

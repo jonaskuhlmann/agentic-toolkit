@@ -4,6 +4,13 @@ import { join } from "node:path";
 import { isRegularFile } from "../shared/files.ts";
 import { TaskError } from "./errors.ts";
 
+export type PlanPhase = {
+  number: number; title: string; done: boolean;
+  repositories: string[] | null; verification: { repository: string; command: string }[];
+};
+/** A phase while its section is read; done is derived from the check mark and boxes. */
+type OpenPhase = Omit<PlanPhase, "done"> & { marked: boolean; boxes: number; open: number };
+
 export const PLAN_ARTIFACT = /^(\d{2,})-plan(?:-[^/\\]*)?\.md$/;
 
 export const PHASE_HEADING = /^##\s+(?:(\u2705)\s*)?Phase\s+(\d+)\s*:\s*(.*?)\s*$/;
@@ -15,29 +22,29 @@ export const REPOSITORIES_LINE = /^Repositories:\s*(.*?)\s*$/;
 export const VERIFICATION_ITEM = /^\s*(?:[-*]\s+)?([A-Za-z0-9][A-Za-z0-9._-]*):\s+(.+?)\s*$/;
 
 /** The latest numbered plan artifact (NN-plan-*.md) of a task directory, or null. */
-export function latestPlan(taskDirectory) {
+export function latestPlan(taskDirectory: string) {
   const plans = readdirSync(taskDirectory)
     .filter((name) => PLAN_ARTIFACT.test(name) && isRegularFile(join(taskDirectory, name)))
-    .sort((a, b) => Number(PLAN_ARTIFACT.exec(a)[1]) - Number(PLAN_ARTIFACT.exec(b)[1]) || a.localeCompare(b));
+    .sort((a, b) => Number(PLAN_ARTIFACT.exec(a)?.[1]) - Number(PLAN_ARTIFACT.exec(b)?.[1]) || a.localeCompare(b));
   return plans.at(-1) ?? null;
 }
 
-export const unquote = (text) => text.trim().replace(/^`(.*)`$/, "$1").trim();
+export const unquote = (text: string) => text.trim().replace(/^`(.*)`$/, "$1").trim();
 
 /**
- * The phases of a plan: [{ number, title, done, repositories, verification }].
+ * The phases of a plan.
  * A phase runs from its `## Phase N: title` heading to the next level 1 or 2 heading;
  * fenced code blocks are skipped. It is done when its title carries a check mark, or
  * when it has checkboxes and none is unchecked. repositories is null without a
  * `Repositories:` line and [] for `Repositories: none`; verification lists the
  * `- <repository>: <command>` entries below `Verification:`.
- * @param {string} text plan Markdown
+ * @param text plan Markdown
  */
-export function parsePlanPhases(text) {
-  const phases = [];
-  let phase = null;
-  let fence = null;
-  let verifying = null;
+export function parsePlanPhases(text: string): PlanPhase[] {
+  const phases: OpenPhase[] = [];
+  let phase: OpenPhase | null = null;
+  let fence: string | null = null;
+  let verifying: { items: number } | null = null;
   for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
     const marker = /^\s*(`{3,}|~{3,})/.exec(line);
     if (fence) {
@@ -92,7 +99,7 @@ export function parsePlanPhases(text) {
 }
 
 /** The phase to start: --phase N, else the first phase that is not done. */
-export function selectPhase(phases, number) {
+export function selectPhase(phases: PlanPhase[], number?: number) {
   if (!phases.length) throw new TaskError("the plan has no ## Phase <n>: <title> headings");
   if (number !== undefined) {
     const chosen = phases.find((item) => item.number === number);

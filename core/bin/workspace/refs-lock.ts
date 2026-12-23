@@ -3,19 +3,22 @@ import { join, relative } from "node:path";
 
 import { entryExists, toPosix } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
+import type { Out } from "../shared/output.ts";
 import { inspect } from "./context.ts";
+import type { WorkspaceContext } from "./context.ts";
 import { WorkspaceError } from "./errors.ts";
 import { isoWithOffset, writeFileNew } from "./lock-file.ts";
-import { sync } from "./sync.ts";
 
 export const LOCK_NAME = "refs.lock";
 
 /**
  * Write <task-dir>/refs.lock with the current commit of every reference repository and
  * its path relative to the task's working-tree root. An existing lock stays untouched.
- * @returns {string} "written" or "unchanged"
  */
-export function lock(context, taskDirectory, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+export function lock(
+  context: WorkspaceContext, taskDirectory: string,
+  { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {},
+): "written" | "unchanged" {
   if (!existsSync(taskDirectory) || !lstatSync(taskDirectory).isDirectory()) {
     throw new WorkspaceError(`task directory does not exist: ${taskDirectory}`);
   }
@@ -28,8 +31,8 @@ export function lock(context, taskDirectory, { out = (text) => process.stdout.wr
     out(`${LOCK_NAME} exists, unchanged: ${shown}\n`);
     return "unchanged";
   }
-  const repositories = {};
-  const paths = {};
+  const repositories: Record<string, string> = {};
+  const paths: Record<string, string> = {};
   for (const entry of context.repositories.filter((item) => item.role === "reference")) {
     const state = inspect(entry);
     if (!state.commit) throw new WorkspaceError(`reference repository ${entry.name} is missing at ${entry.path}; run workspace.ts sync`);

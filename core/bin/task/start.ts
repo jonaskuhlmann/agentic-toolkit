@@ -11,19 +11,22 @@ import { isAbsolute, join, relative } from "node:path";
 
 import { ScriptError } from "../shared/errors.ts";
 import { entryExists, isObject, realOrSelf } from "../shared/files.ts";
+import type { Out } from "../shared/output.ts";
 import { SLUG } from "../shared/task-slug.ts";
 import { readSetting } from "../shared/team-settings.ts";
+import type { WorkspaceContext } from "../workspace/context.ts";
 import { mainRootOf } from "./bind.ts";
 import { CHECK_EXIT, MARKS, runCheck } from "./check-run.ts";
 import { loadWorkspaceModule } from "./check.ts";
 import { TaskError, TaskUsageError } from "./errors.ts";
 import { launchCommand, launchLine } from "./launch.ts";
 import { latestPlan, parsePlanPhases, selectPhase } from "./plan-phases.ts";
+import type { PlanPhase } from "./plan-phases.ts";
 import { changeStatus } from "./status-command.ts";
 import { CLOSED, readStatus, taskDirectoryOf, workingRoot } from "./status.ts";
 
 /** The team host: hosts[0] of .agentic-toolkit/project.json, else host of local.json. */
-export function teamHost(root) {
+export function teamHost(root: string): string {
   const project = readSetting(root, "project.json");
   if (project !== null) {
     if (!isObject(project) || !Array.isArray(project.hosts) || project.hosts.length !== 1 || typeof project.hosts[0] !== "string") {
@@ -43,12 +46,12 @@ export function teamHost(root) {
  * repository: plan, phase, phase worktrees, host and the launch. Throws TaskError
  * naming the next step when something is missing.
  */
-export async function prepareStart(cwd, slug, { phase: number } = {}) {
+export async function prepareStart(cwd: string, slug: string, { phase: number }: { phase?: number } = {}) {
   const root = workingRoot(cwd);
   const main = mainRootOf(root);
   const workspace = await loadWorkspaceModule();
   if (!workspace) throw new TaskError("task start needs .agentic-toolkit/bin/workspace.ts (workspace location)");
-  let context;
+  let context: WorkspaceContext;
   try {
     context = workspace.loadContext(main);
   } catch (error) {
@@ -68,7 +71,7 @@ export async function prepareStart(cwd, slug, { phase: number } = {}) {
   const planName = latestPlan(taskDirectory);
   if (!planName) throw new TaskError(`tasks/${slug}/ has no plan (NN-plan-<name>.md); write one with /create-plan`);
   const planPath = join(taskDirectory, planName);
-  let chosen;
+  let chosen: PlanPhase;
   try {
     chosen = selectPhase(parsePlanPhases(readFileSync(planPath, "utf8")), number);
   } catch (error) {
@@ -98,14 +101,14 @@ export async function prepareStart(cwd, slug, { phase: number } = {}) {
     slug, worktrees, docRepo: main, taskDir: taskDirectory, planPath,
     phase: chosen, branch: binding.branch, verification: chosen.verification,
   });
-  const shown = (path) => {
+  const shown = (path: string) => {
     const rest = relative(context.workspaceRoot, path);
     return rest && !rest.startsWith("..") && !isAbsolute(rest) ? rest.split("\\").join("/") : path;
   };
   return { root, main, slug, taskDirectory, planName, phase: chosen, worktrees, branch: binding.branch, host, launch, shown, docName: context.self.name };
 }
 
-export function describeStart(prepared, out) {
+export function describeStart(prepared: Awaited<ReturnType<typeof prepareStart>>, out: Out) {
   const { slug, planName, phase, worktrees, branch, launch, shown, docName } = prepared;
   out(`task start: ${slug}\n`);
   out(`  ${MARKS.ok} plan ${planName}, phase ${phase.number} "${phase.title}"   repos: ${worktrees.map((item) => item.repository).join(", ")}\n`);
@@ -119,20 +122,16 @@ export function describeStart(prepared, out) {
  * Run the check, then open the implementation session (or print its command).
  * The check's exit 2 stops before anything opens. Without print, the task state moves
  * to implementing (never back) before the host starts.
- * @param {string} cwd
- * @param {string} slug
- * @param {{ phase?: number, print?: boolean, out?: (text: string) => void,
- *   info?: (text: string) => void, spawn?: typeof spawnSync, now?: Date }} [options]
- *   out receives the command with print; info receives the report (stderr with print).
+ * out receives the command with print; info receives the report (stderr with print).
  */
-export async function runStart(cwd, slug, {
+export async function runStart(cwd: string, slug: string, {
   phase,
   print = false,
   out = (text) => process.stdout.write(text),
   info = print ? (text) => process.stderr.write(text) : out,
   spawn = spawnSync,
   now = new Date(),
-} = {}) {
+}: { phase?: number; print?: boolean; out?: Out; info?: Out; spawn?: typeof spawnSync; now?: Date } = {}) {
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   const checked = await runCheck(cwd, slug, { out: info });
   if (checked === CHECK_EXIT.block) {

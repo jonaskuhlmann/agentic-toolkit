@@ -1,9 +1,12 @@
 import { entryExists, realOrSelf } from "../shared/files.ts";
 import { git, worktreeList } from "../shared/git.ts";
 import { lsRemote } from "./check-git.ts";
+import type { FixOption } from "./check.ts";
 
 /** The fix for a missing bound worktree: from the local branch, else from the pushed branch, never fresh. */
-export function missingWorktreeFix(mainPath, worktree, branch, name, responsible, shown) {
+export function missingWorktreeFix(
+  mainPath: string, worktree: string, branch: string, name: string | null, responsible: string, shown: (path: string) => string,
+): FixOption {
   const registered = worktreeList(mainPath);
   const busy = registered.find((item) => item.branch === branch && realOrSelf(item.path) !== realOrSelf(worktree) && entryExists(item.path));
   if (busy) return { notes: [`branch ${branch} is checked out at ${shown(busy.path)}; free it there, then rerun the check`] };
@@ -43,7 +46,7 @@ export function missingWorktreeFix(mainPath, worktree, branch, name, responsible
 }
 
 /** The fix for a bound worktree on another branch: switch back, only with a clean tree. */
-export function switchFix(mainPath, worktree, branch, shown) {
+export function switchFix(mainPath: string, worktree: string, branch: string, shown: (path: string) => string): FixOption {
   if (git(worktree, "--no-optional-locks", "status", "--porcelain").stdout) {
     return { notes: [`${shown(worktree)} has local changes; commit or stash them, then rerun the check`] };
   }
