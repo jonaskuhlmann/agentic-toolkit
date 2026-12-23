@@ -90,6 +90,13 @@ describe("status --init", () => {
     }
   });
 
+  test("a slug led by a GitHub issue number is accepted", () => {
+    taskDir("32-order-export");
+    const result = task("status", "32-order-export", "--init");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^created: tasks\/32-order-export\/status\.json$/m);
+  });
+
   test("a second --init stops and leaves the file unchanged", () => {
     taskDir("init-twice");
     assert.equal(task("status", "init-twice", "--init").status, 0);

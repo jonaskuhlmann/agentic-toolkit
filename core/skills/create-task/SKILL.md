@@ -64,13 +64,19 @@ Lowercase it, use letters, digits, and hyphens, and transliterate German
 umlauts as `ae`, `oe`, `ue`, and eszett as `ss`. Start and end with a letter or
 digit. If a useful slug cannot be derived, ask for a short task title.
 
-When the input names a Jira issue (a key such as `KEY-111` in the text, in a
-Jira URL, or in a provided reference), the slug always starts with that key,
-written exactly as in Jira, followed by the derived title:
-`KEY-111-order-export`. The task folder and the task branch then use this slug,
-for example `tasks/KEY-111-order-export/`. Use only a key the input states;
-never guess one. If the input names several issues, ask which one the task
-belongs to. The title part is still required.
+When the task comes from a ticket, named in the text, in a URL, or in a provided
+reference, the slug always starts with the ticket ID, followed by the derived
+title:
+
+- Jira issue `KEY-111`: the key exactly as in Jira, `KEY-111-order-export`.
+- GitHub issue `#32`: the issue number without `#`, `32-order-export`.
+
+The task folder and the task branch then use this slug, for example
+`tasks/32-order-export/`. Use only an ID the input states; never guess one. A
+number that is not an issue, such as a pull request, version, or date, is not a
+ticket ID. If the input names several tickets, ask which one the task belongs
+to. The title part is still required. Without a ticket, the slug is the title
+alone.
 
 Check `tasks/<task-slug>/` and local and remote-tracking branch names. Resolve
 collisions with the smallest available suffix, starting at `-2`. Validate the

@@ -169,6 +169,15 @@ describe("collisions and reuse", () => {
     assert.ok(existsSync(join(worktree, "tasks/ABC-111-order-export")), "task folder uses the same slug");
   });
 
+  test("a GitHub issue number may lead the slug and names the branch and task folder", () => {
+    install("home");
+    const result = script("32-order-export");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const worktree = join(home, ".agentic-toolkit/workspaces/project/32-order-export");
+    assert.equal(git("-C", worktree, "branch", "--show-current"), "32-order-export");
+    assert.ok(existsSync(join(worktree, "tasks/32-order-export")), "task folder uses the same slug");
+  });
+
   test("a missing location configuration is reported", () => {
     install("home");
     rmSync(join(root, ".agentic-toolkit/local.json"));
