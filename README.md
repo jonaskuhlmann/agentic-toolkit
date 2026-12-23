@@ -39,6 +39,11 @@ bunx github:jonaskuhlmann/agentic-toolkit#<tag> /path/to/project
 Without `#<tag>` bunx uses the default branch. This needs access to github.com.
 Tags up to `v1.5.0` run on Node.js 22 with `npx`.
 
+bunx keeps the fetched copy in the system's temporary folder
+(`bunx-<uid>-agentic-toolkit@…`) and can start it again after the branch has
+moved on, even with `--no-cache`. To be sure of the version, name a new tag or a
+commit (`#<sha>`), or delete that folder first.
+
 The path may be missing, an empty folder, a folder without a repository, or a
 folder inside a Git repository; without a path setup asks for it. Nothing from
 the package is copied into the project except the generated files below; later
@@ -919,7 +924,8 @@ worktrees are attached:
   run: the append is proposed only when the repository first becomes the
   Documentation Repo, so a later rerun does not offer it again.
 
-To update, run setup again from the repository and choose `update toolkit` (the
+To update, run setup again from the repository, with the new tag (see
+[Install from GitHub](#install-from-github)), and choose `update toolkit` (the
 menu default), or pass flags. The preview shows the changed skills, obsolete
 files and the `managed.json` diff; one approval round applies all of them.
 
