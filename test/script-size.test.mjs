@@ -7,8 +7,6 @@ import { fileURLToPath } from "node:url";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const LIMIT = 500;
-/** To be split with the installer; then this list is empty. */
-const EXCEPTIONS = ["bin/agentic-toolkit.ts"];
 
 const lineCount = (path) => readFileSync(join(TOOLKIT, path), "utf8").replace(/\n$/, "").split("\n").length;
 
@@ -16,5 +14,5 @@ test("no script has more than 500 lines", () => {
   const scripts = ["bin", "lib", "core/bin"].flatMap((folder) =>
     readdirSync(join(TOOLKIT, folder), { recursive: true }).filter((name) => /\.(mjs|ts)$/.test(name)).map((name) => `${folder}/${name}`));
   assert.ok(scripts.includes("core/bin/task.ts"), "scripts found");
-  assert.deepEqual(scripts.filter((path) => lineCount(path) > LIMIT).sort(), EXCEPTIONS);
+  assert.deepEqual(scripts.filter((path) => lineCount(path) > LIMIT), []);
 });
