@@ -2,34 +2,45 @@
 // first commit or a commit hint (R11), opening the host and starting a task.
 import { WORKTREE_SCRIPT_PATH } from "./worktree-config.ts";
 
-const HOSTS = {
+type HostSteps = { open: (root: string) => string; task: string };
+
+const HOSTS: Readonly<Record<string, HostSteps>> = {
   "claude-code": { open: (root) => `cd ${root} && claude`, task: "/create-task" },
   "copilot-vscode": { open: (root) => `code ${root}   (then open Copilot Chat in agent mode)`, task: "/create-task" },
   "codex-cli": { open: (root) => `cd ${root} && codex`, task: "the create-task skill ($create-task)" },
 };
 
-/**
- * Render the next steps.
- * @param {object} options
- * @param {string} options.root Primary Repository (or single repository) path
- * @param {string} options.host profile id
- * @param {string|null} [options.workspaceRoot]
- * @param {string} [options.indexFile] name of the workspace map (default INDEX.md)
- * @param {{commit?: string, message?: string, failed?: string}|null} [options.commit] performed or failed first commit
- * @param {boolean} [options.uncommitted] toolkit files were written and not committed
- * @param {boolean} [options.worktree] the worktree workflow is installed
- * @param {boolean} [options.localUrl] workspace.json records the local path of a new Primary Repository
- * @param {string|null} [options.primaryName]
- * @param {string} [options.primaryRole] role of the Primary Repository (own or documentation)
- * @param {string[]} [options.newSources] source repositories (own) added or switched to own in this run
- * @param {number} [options.failures] repositories the workspace sync could not sync
- * @returns {string}
- */
+export type NextStepsOptions = {
+  /** Primary Repository (or single repository) path. */
+  root: string;
+  /** Profile id. */
+  host: string;
+  workspaceRoot?: string | null;
+  /** Name of the workspace map (default INDEX.md). */
+  indexFile?: string;
+  /** The performed or failed first commit. */
+  commit?: { commit?: string; message?: string; failed?: string } | null;
+  /** Toolkit files were written and not committed. */
+  uncommitted?: boolean;
+  /** The worktree workflow is installed. */
+  worktree?: boolean;
+  /** workspace.json records the local path of a new Primary Repository. */
+  localUrl?: boolean;
+  primaryName?: string | null;
+  /** Role of the Primary Repository (own or documentation). */
+  primaryRole?: string;
+  /** Source repositories (own) added or switched to own in this run. */
+  newSources?: string[];
+  /** Repositories the workspace sync could not sync. */
+  failures?: number;
+};
+
+/** Render the next steps. */
 export function renderNextSteps({
   root, host, workspaceRoot = null, indexFile = "INDEX.md", commit = null, uncommitted = false, worktree = false,
   localUrl = false, primaryName = null, primaryRole = "own", newSources = [], failures = 0,
-}) {
-  const hostSteps = HOSTS[host] ?? { open: (path) => `open ${path} in ${host}`, task: "/create-task" };
+}: NextStepsOptions): string {
+  const hostSteps = HOSTS[host] ?? { open: (path: string) => `open ${path} in ${host}`, task: "/create-task" };
   const steps = [`Open your repository folder: ${root}${workspaceRoot ? ` (workspace map: ${workspaceRoot}/${indexFile})` : ""}`];
   if (commit?.commit) {
     steps.push(`First save (commit) created: ${commit.commit.slice(0, 12)} "${commit.message}"`);

@@ -6,7 +6,15 @@
 // pick the action from the flags without a question.
 import { existsSync } from "node:fs";
 
+import type { Out } from "../core/bin/shared/output.ts";
+import type { RepositoryEntry } from "../core/bin/workspace/config.ts";
+import type { ProjectConfig } from "./project-config.ts";
 import { describeSettingsFindings } from "./settings.ts";
+import type { CliArgs, SetupArgs } from "./setup/args.ts";
+import type { Preferences } from "./state/preferences.ts";
+import type { Ui } from "./ui/index.ts";
+import type { Choice } from "./ui/prompts.ts";
+import type { Bootstrap } from "./worktree-config.ts";
 import {
   ROLE_EXPLANATIONS,
   defaultRoot,
@@ -20,7 +28,11 @@ import {
 
 export class RerunError extends Error {}
 
-export const RERUN_ACTIONS = Object.freeze([
+export type RerunAction = "add" | "remove" | "role" | "sync" | "update" | "settings" | "convert" | "exit";
+
+type ActionRow = { value: RerunAction; key: string; label: string; hint: string; workspace?: true; convertible?: true };
+
+export const RERUN_ACTIONS: readonly ActionRow[] = Object.freeze([
   { value: "add", key: "a", label: "add repository", hint: "list a repository in workspace.json and clone it", workspace: true },
   { value: "remove", key: "r", label: "remove repository", hint: "entry in workspace.json only; the clone stays", workspace: true },
   { value: "role", key: "o", label: "change role", hint: "let the AI change a listed repository (own) or only read it (reference)", workspace: true },
@@ -32,7 +44,7 @@ export const RERUN_ACTIONS = Object.freeze([
 ]);
 
 /** Progress labels of each action after the menu step (the header counts them). */
-export const ACTION_STEPS = Object.freeze({
+export const ACTION_STEPS: Readonly<Record<RerunAction, readonly string[]>> = Object.freeze({
   add: ["Add repository", "Settings", "Toolkit files", "Finish"],
   remove: ["Remove repository", "Settings", "Toolkit files", "Finish"],
   role: ["Change role", "Settings", "Toolkit files", "Finish"],
@@ -43,11 +55,13 @@ export const ACTION_STEPS = Object.freeze({
   exit: [],
 });
 
+export type InstalledWorkspace = { root: string; repositories: RepositoryEntry[] };
+
 /**
  * The installation's workspace: its root and listed repositories when the personal
  * location is "workspace" and workspace.json exists; null for a single repository.
  */
-export function installedWorkspace(root, preferences) {
+export function installedWorkspace(root: string, preferences: Preferences): InstalledWorkspace | null {
   if (preferences.worktree_location !== "workspace" || !preferences.workspace_root) return null;
   const config = readWorkspace(root);
   return config ? { root: preferences.workspace_root, repositories: config.repositories } : null;
@@ -58,7 +72,7 @@ export function installedWorkspace(root, preferences) {
  * missing required settings and a newer toolkit version in managed.json; empty when
  * all is in order.
  */
-export function settingsHeader(root, options = {}) {
+export function settingsHeader(root: string, options: { current?: string } = {}): string {
   return describeSettingsFindings(root, options);
 }
 
@@ -66,12 +80,12 @@ export function settingsHeader(root, options = {}) {
  * True when the installation's Primary Repository is not yet a Documentation Repo: a
  * single-repository installation, or a workspace that does not list one (D8).
  */
-export function convertible(workspace) {
+export function convertible(workspace: InstalledWorkspace | null | undefined): boolean {
   return !workspace || !documentationEntry(workspace.repositories);
 }
 
 /** Menu choices; repository actions only for a workspace installation, convert only when convertible. */
-export function menuChoices({ workspace, convertible: canConvert = false }) {
+export function menuChoices({ workspace, convertible: canConvert = false }: { workspace?: boolean; convertible?: boolean }): Choice<RerunAction>[] {
   return RERUN_ACTIONS.filter((action) => (workspace || !action.workspace) && (canConvert || !action.convertible))
     .map(({ value, key, label, hint }) => ({ value, key, label, hint }));
 }
@@ -82,7 +96,7 @@ export function menuChoices({ workspace, convertible: canConvert = false }) {
  * flags) that keeps the 1.0.0 update behavior. --workspace-repo adds and
  * --remove-workspace-repo removes repositories on that same update path.
  */
-export function flagsDecide(args) {
+export function flagsDecide(args: CliArgs): boolean {
   return args.nonInteractive || args.operation !== undefined || args.host !== undefined || args.mode !== undefined ||
     args.primaryRole !== undefined ||
     args.worktreeLocation !== undefined || args.worktreeBase !== undefined || args.workspaceRoot !== undefined ||
@@ -96,7 +110,11 @@ export function flagsDecide(args) {
  * cannot be removed; an unknown name stops. Returns the remaining list and the
  * removed entries with their clone paths, which stay on disk.
  */
-export function removeRepositories(repositories, names, { root, workspaceRoot }) {
+export function removeRepositories(
+  repositories: RepositoryEntry[],
+  names: string[],
+  { root, workspaceRoot }: { root: string; workspaceRoot: string },
+): { repositories: RepositoryEntry[]; removed: { entry: RepositoryEntry; path: string }[] } {
   const self = selfRepository(repositories, root, workspaceRoot);
   for (const name of names) {
     const entry = repositories.find((item) => item.name === name);
@@ -109,7 +127,7 @@ export function removeRepositories(repositories, names, { root, workspaceRoot })
 }
 
 /** Lines naming the removed entries and their clones that stay on disk. */
-export function describeRemoval(removed) {
+export function describeRemoval(removed: { entry: RepositoryEntry; path: string }[]): string {
   return removed.map(({ entry, path }) => (existsSync(path)
     ? `Removing ${entry.name} (${entry.role}) from ${WORKSPACE_CONFIG_PATH}; its clone stays on disk: ${path}\n`
     : `Removing ${entry.name} (${entry.role}) from ${WORKSPACE_CONFIG_PATH}; no clone at ${path}\n`)).join("");
@@ -117,9 +135,16 @@ export function describeRemoval(removed) {
 
 /**
  * Ask the maintenance action (R12); flags select the update path (flagsDecide).
- * @returns {Promise<string>} one of RERUN_ACTIONS' values
  */
-export async function chooseAction({ args, ui, workspace }) {
+export async function chooseAction({
+  args,
+  ui,
+  workspace,
+}: {
+  args: CliArgs;
+  ui: Ui;
+  workspace: InstalledWorkspace | null;
+}): Promise<RerunAction> {
   if (flagsDecide(args)) return "update";
   return ui.select({
     message: "installation found; choose an action",
@@ -129,28 +154,45 @@ export async function chooseAction({ args, ui, workspace }) {
   });
 }
 
+export type RerunContext = {
+  /** Parsed CLI arguments. */
+  args: SetupArgs;
+  ui: Ui;
+  out: Out;
+  workspace: InstalledWorkspace | null;
+  /** Primary Repository. */
+  root: string;
+  /** Team host (project.json), else the saved host. */
+  host: string | undefined;
+  /** Committed team settings (project.json). */
+  project?: ProjectConfig | null;
+  /** Selectable optional skills of a host. */
+  optionalSkills?: (host: string) => string[];
+  /** Asks one repository by URL; null ends. */
+  promptRepository: (listed: () => RepositoryEntry[], options?: { documentation?: boolean }) => Promise<RepositoryEntry | null>;
+  hosts: () => string[];
+  /** Asks bootstrap steps; null keeps them. */
+  askBootstrap: () => Promise<Bootstrap | null>;
+  /** Runs the installed workspace sync. */
+  sync: () => Promise<number>;
+  /** Progress header. */
+  progress?: { enter: (label: string) => void } | null;
+};
+
+/** A final status for actions that need no setup, or the arguments of the shared setup path. */
+export type RerunResult = { status: number } | { args: SetupArgs };
+
+function requireWorkspace(context: RerunContext): InstalledWorkspace {
+  if (!context.workspace) throw new RerunError("this action needs a workspace installation");
+  return context.workspace;
+}
+
 /**
  * Run the interactive part of a menu action and return the setup arguments for the
  * shared setup path, or a final status for actions that need no setup.
- * @param {string} action
- * @param {object} context
- * @param {object} context.args parsed CLI arguments
- * @param {object} context.ui
- * @param {(text: string) => void} context.out
- * @param {{root: string, repositories: object[]}|null} context.workspace
- * @param {string} context.root Primary Repository
- * @param {string|undefined} context.host team host (project.json), else the saved host
- * @param {{skills: string[]}|null} [context.project] committed team settings (project.json)
- * @param {(host: string) => string[]} [context.optionalSkills] selectable optional skills of a host
- * @param {() => Promise<object|null>} context.promptRepository asks one repository by URL; null ends
- * @param {() => string[]} context.hosts
- * @param {() => Promise<object|null>} context.askBootstrap asks bootstrap steps; null keeps them
- * @param {() => Promise<number>} context.sync runs the installed workspace sync
- * @param {{enter: (label: string) => void}} [context.progress] progress header
- * @returns {Promise<{status: number}|{args: object}>}
  */
-export async function prepareAction(action, context) {
-  const { args, ui, out, workspace, root } = context;
+export async function prepareAction(action: RerunAction, context: RerunContext): Promise<RerunResult> {
+  const { args, ui, out, root } = context;
   if (action === "exit") {
     out("Nothing changed.\n");
     return { status: 0 };
@@ -159,8 +201,9 @@ export async function prepareAction(action, context) {
   if (action === "sync") return { status: await context.sync() };
   if (action === "update") return { args };
   if (action === "add") {
-    const added = [];
-    const listed = () => [...workspace.repositories, ...added];
+    const { repositories } = requireWorkspace(context);
+    const added: RepositoryEntry[] = [];
+    const listed = () => [...repositories, ...added];
     for (let entry = await context.promptRepository(listed); entry; entry = await context.promptRepository(listed)) added.push(entry);
     if (!added.length) {
       out("No repository added; nothing changed.\n");
@@ -169,8 +212,9 @@ export async function prepareAction(action, context) {
     return { args: { ...args, addRepositories: added } };
   }
   if (action === "remove") {
-    const self = selfRepository(workspace.repositories, root, workspace.root);
-    const choices = workspace.repositories.filter((entry) => entry !== self)
+    const installed = requireWorkspace(context);
+    const self = selfRepository(installed.repositories, root, installed.root);
+    const choices = installed.repositories.filter((entry) => entry !== self)
       .map((entry) => ({ value: entry.name, hint: `${entry.role}, ${entry.branch}` }));
     if (!choices.length) {
       out(`${WORKSPACE_CONFIG_PATH} lists no repository besides the Primary Repository; nothing to remove.\n`);
@@ -206,10 +250,10 @@ export async function prepareAction(action, context) {
 
 /**
  * The team's optional skills from the settings menu, or null without team settings
- * (project.json). Skills the host offers for selection are asked when there are any;
+ * (project.json). Skills the host offers for selection are asked when it offers some;
  * the others the team lists (the worktree workflow a workspace needs) stay selected.
  */
-async function askTeamSkills(context, host) {
+async function askTeamSkills(context: RerunContext, host: string): Promise<string[] | null> {
   if (!context.project) return null;
   const selectable = context.optionalSkills?.(host) ?? [];
   const kept = context.project.skills.filter((name) => !selectable.includes(name));
@@ -227,8 +271,9 @@ async function askTeamSkills(context, host) {
  * check the clone and confirm moving it between repos/ and refs/. A dirty clone or a
  * clone with linked worktrees stops the action and changes nothing.
  */
-async function changeRole(context) {
-  const { args, ui, out, workspace, root } = context;
+async function changeRole(context: RerunContext): Promise<RerunResult> {
+  const { args, ui, out, root } = context;
+  const workspace = requireWorkspace(context);
   const self = selfRepository(workspace.repositories, root, workspace.root);
   const choices = workspace.repositories.filter((entry) => entry !== self && ["own", "reference"].includes(entry.role))
     .map((entry) => ({ value: entry.name, hint: `${entry.role}, ${entry.branch}` }));
@@ -238,6 +283,7 @@ async function changeRole(context) {
   }
   const name = await ui.select({ message: "Which repository should change its role?", choices, unsupported: "repository" });
   const entry = workspace.repositories.find((item) => item.name === name);
+  if (!entry) throw new RerunError(`unknown repository: ${name}`);
   const role = entry.role === "own" ? "reference" : "own";
   out(`${role}: ${ROLE_EXPLANATIONS[role]}\n`);
   const plan = roleChangePlan(workspace.root, entry, role);
@@ -262,7 +308,7 @@ async function changeRole(context) {
  * preview and approvals cover every file change. Without a saved workspace the root is
  * proposed from the parent of repos/ when the repository lies there, else asked.
  */
-async function convertToDocumentation(context) {
+async function convertToDocumentation(context: RerunContext): Promise<RerunResult> {
   const { args, ui, out, workspace, root } = context;
   if (!convertible(workspace)) {
     out("This repository is already your Documentation Repo; nothing to convert.\n");
@@ -287,7 +333,7 @@ async function convertToDocumentation(context) {
     out("Not converted; nothing changed.\n");
     return { status: 0 };
   }
-  const added = [];
+  const added: RepositoryEntry[] = [];
   const listed = () => [...(workspace?.repositories ?? []), ...added];
   for (let entry = await context.promptRepository(listed, { documentation: true }); entry;
     entry = await context.promptRepository(listed, { documentation: true })) added.push(entry);

@@ -4,20 +4,30 @@ import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { TOOLKIT_ROOT } from "../profiles.ts";
+import { isObject } from "../../core/bin/shared/files.ts";
 import { InvalidRecord } from "./errors.ts";
 import { RECORD_PATH, isSymlink, readCurrent, resolveDestination, validatedRelativePath } from "./paths.ts";
-import { isObject, readJsonFile } from "./strict-json.ts";
+import { readJsonFile } from "./strict-json.ts";
 import { writeBytes } from "./write-bytes.ts";
 
 export const STATE_PROFILE_ID = "agentic-toolkit";
 const SCHEMA_VERSION = 1;
-export const TOOLKIT_VERSION = JSON.parse(readFileSync(join(TOOLKIT_ROOT, "package.json"), "utf8")).version;
+export type RecordEntry = { profile_id: string; output_sha256: string };
+export type ManagedRecord = Map<string, RecordEntry>;
 
-export function sha256(content) {
+function readToolkitVersion(): string {
+  const manifest: unknown = JSON.parse(readFileSync(join(TOOLKIT_ROOT, "package.json"), "utf8"));
+  if (!isObject(manifest) || typeof manifest.version !== "string") throw new Error("package.json has no version");
+  return manifest.version;
+}
+
+export const TOOLKIT_VERSION = readToolkitVersion();
+
+export function sha256(content: Buffer | string): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-function validatedEntry(relative, entry) {
+function validatedEntry(relative: string, entry: unknown): RecordEntry {
   if (!isObject(entry)) throw new InvalidRecord(`duplicate or invalid ownership entry: ${relative}`);
   const profileId = entry.profile_id;
   const digest = entry.output_sha256;
@@ -31,7 +41,7 @@ function validatedEntry(relative, entry) {
 }
 
 /** Load and validate .agentic-toolkit/managed.json; return Map destination -> entry. */
-export function loadRecord(root) {
+export function loadRecord(root: string): ManagedRecord {
   const recordPath = join(root, ...RECORD_PATH.split("/"));
   if (!existsSync(recordPath) && !isSymlink(recordPath)) return new Map();
   const stat = lstatSync(recordPath);
@@ -50,7 +60,7 @@ export function loadRecord(root) {
     throw new InvalidRecord("management record requires a toolkit_version");
   }
   if (!isObject(data.files)) throw new InvalidRecord("management record files must be an object");
-  const validated = new Map();
+  const validated: ManagedRecord = new Map();
   for (const [path, entry] of Object.entries(data.files)) {
     const relative = validatedRelativePath(path);
     if (validated.has(relative)) throw new InvalidRecord(`duplicate or invalid ownership entry: ${relative}`);
@@ -60,9 +70,9 @@ export function loadRecord(root) {
 }
 
 /** Serialize a record (Map or object of destination -> entry) deterministically. */
-export function serializeRecord(files) {
-  const entries = files instanceof Map ? [...files] : Object.entries(files);
-  const normalized = {};
+export function serializeRecord(files: ManagedRecord | Record<string, unknown>): Buffer {
+  const entries: [string, unknown][] = files instanceof Map ? [...files] : Object.entries(files);
+  const normalized: Record<string, RecordEntry> = {};
   for (const [destination, entry] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const relative = validatedRelativePath(destination);
     normalized[relative] = validatedEntry(relative, entry);
@@ -72,7 +82,7 @@ export function serializeRecord(files) {
 }
 
 /** Write the shared record directly (used for partial-state recovery); return its bytes. */
-export function saveRecord(root, files) {
+export function saveRecord(root: string, files: ManagedRecord | Record<string, unknown>): Buffer {
   const content = serializeRecord(files);
   const path = resolveDestination(root, RECORD_PATH);
   mkdirSync(dirname(path), { recursive: true });

@@ -5,20 +5,28 @@
 // optional skills, so those questions are skipped too.
 import { basename } from "node:path";
 
+import type { RepositoryEntry } from "../core/bin/workspace/config.ts";
 import { PROJECT_CONFIG_PATH, readProject } from "./project-config.ts";
+import type { ProjectConfig } from "./project-config.ts";
 import { describeSettingsFindings } from "./settings.ts";
 import { WORKSPACE_CONFIG_PATH, documentationEntry, planRepositories, readWorkspace, selfRepository } from "./workspace-config.ts";
+import type { RepositoryPlan } from "./workspace-config.ts";
 
 export class JoinError extends Error {}
 
+/** settings: report lines of the settings registry (empty when all is in order). */
+export type JoinedWorkspace = {
+  repositories: RepositoryEntry[];
+  self: RepositoryEntry;
+  clones: RepositoryPlan[];
+  project: ProjectConfig | null;
+  settings: string;
+};
+
 /**
- * The committed workspace of a cloned Primary Repository, or null when it lists none.
- * @param {string} root Primary Repository checkout
- * @param {string} workspaceRoot
- * @returns {{repositories: object[], self: object, clones: object[], project: object|null, settings: string}|null}
- *   settings: report lines of the settings registry (empty when all is in order)
+ * The committed workspace of a cloned Primary Repository (root), or null when it lists none.
  */
-export function joinedWorkspace(root, workspaceRoot) {
+export function joinedWorkspace(root: string, workspaceRoot: string): JoinedWorkspace | null {
   const config = readWorkspace(root);
   if (!config) return null;
   const self = selfRepository(config.repositories, root, workspaceRoot);
@@ -40,11 +48,9 @@ export function joinedWorkspace(root, workspaceRoot) {
  * workspace.json lists its documentation repository, or exactly one own repository,
  * under another name; null when the clone already matches, no list exists, or zero
  * or several own entries (and no documentation entry) make the choice ambiguous.
- * @param {string} root Primary Repository checkout
- * @param {string} workspaceRoot
- * @returns {string|null}
+ * root is the Primary Repository checkout.
  */
-export function listedPrimaryName(root, workspaceRoot) {
+export function listedPrimaryName(root: string, workspaceRoot: string): string | null {
   const config = readWorkspace(root);
   if (!config || selfRepository(config.repositories, root, workspaceRoot)) return null;
   const documentation = documentationEntry(config.repositories);
@@ -54,7 +60,7 @@ export function listedPrimaryName(root, workspaceRoot) {
 }
 
 /** Lines announcing the join before stage 2. */
-export function describeJoin(joined) {
+export function describeJoin(joined: JoinedWorkspace): string {
   const lines = [`Joining the workspace listed in ${WORKSPACE_CONFIG_PATH} (${joined.repositories.length} repositories; list kept unchanged):`];
   for (const { entry, path, action } of joined.clones) {
     lines.push(`  ${action === "clone" ? "clone after setup" : "present"}: ${entry.name} (${entry.role}, ${entry.branch}) -> ${path}`);

@@ -1,12 +1,16 @@
 // Review previews: unified diff plus before/after hashes of existing files.
+import type { Out } from "../core/bin/shared/output.ts";
 import { sha256 } from "./state/record.ts";
 
-function splitLinesKeepEnds(text) {
+/** One diff line: its mark, its text and its positions in the old and new text. */
+type Op = [mark: " " | "+" | "-", line: string, from: number, to: number];
+
+function splitLinesKeepEnds(text: string): string[] {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 }
 
 /** Minimal unified diff (three context lines) for review previews. */
-export function unifiedDiff(before, after, fromFile, toFile, context = 3) {
+export function unifiedDiff(before: string, after: string, fromFile: string, toFile: string, context = 3): string {
   const a = splitLinesKeepEnds(before);
   const b = splitLinesKeepEnds(after);
   const n = a.length;
@@ -17,7 +21,7 @@ export function unifiedDiff(before, after, fromFile, toFile, context = 3) {
       lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
     }
   }
-  const ops = [];
+  const ops: Op[] = [];
   let i = 0;
   let j = 0;
   while (i < n || j < m) {
@@ -45,16 +49,16 @@ export function unifiedDiff(before, after, fromFile, toFile, context = 3) {
     const [, , firstA, firstB] = ops[start];
     const removed = ops.slice(start, end).filter((op) => op[0] === "-");
     const added = ops.slice(start, end).filter((op) => op[0] === "+");
-    const block = [
-      ...removed.map((op, index) => ["-", op[1], firstA + index, firstB]),
-      ...added.map((op, index) => ["+", op[1], firstA + removed.length, firstB + index]),
+    const block: Op[] = [
+      ...removed.map((op, index): Op => ["-", op[1], firstA + index, firstB]),
+      ...added.map((op, index): Op => ["+", op[1], firstA + removed.length, firstB + index]),
     ];
     ops.splice(start, end - start, ...block);
     start = end;
   }
   const changed = ops.map((op, index) => (op[0] === " " ? -1 : index)).filter((index) => index >= 0);
   if (changed.length === 0) return "";
-  const hunks = [];
+  const hunks: [number, number][] = [];
   let start = Math.max(0, changed[0] - context);
   let end = Math.min(ops.length, changed[0] + context + 1);
   for (const index of changed.slice(1)) {
@@ -67,7 +71,7 @@ export function unifiedDiff(before, after, fromFile, toFile, context = 3) {
     }
   }
   hunks.push([start, end]);
-  const range = (first, count) => (count === 1 ? `${first + 1}` : `${count === 0 ? first : first + 1},${count}`);
+  const range = (first: number, count: number) => (count === 1 ? `${first + 1}` : `${count === 0 ? first : first + 1},${count}`);
   let output = `--- ${fromFile}\n+++ ${toFile}\n`;
   for (const [from, to] of hunks) {
     const slice = ops.slice(from, to);
@@ -86,7 +90,14 @@ export function unifiedDiff(before, after, fromFile, toFile, context = 3) {
  * before/after hashes used by --approve-change. Unchanged files get only the line.
  * `colorize` styles the diff lines (ui.diff); the default leaves them plain.
  */
-export function previewWrite(out, destination, content, before, action, { colorize = (text) => text } = {}) {
+export function previewWrite(
+  out: Out,
+  destination: string,
+  content: Buffer,
+  before: Buffer | null,
+  action: string,
+  { colorize = (text) => text }: { colorize?: (text: string) => string } = {},
+): void {
   out(`${action}: ${destination}\n`);
   if (before === null || action === "unchanged") return;
   out(colorize(unifiedDiff(before.toString("utf8"), content.toString("utf8"), `a/${destination}`, `b/${destination}`)));
@@ -94,7 +105,7 @@ export function previewWrite(out, destination, content, before, action, { colori
   out(`  after_sha256=${sha256(content)}\n`);
 }
 
-const AREA_ORDER = [
+const AREA_ORDER: [area: string, one: string, many: string][] = [
   ["skills", "skill", "skills"],
   ["roles", "role", "roles"],
   ["settings", "settings file", "settings files"],
@@ -103,7 +114,7 @@ const AREA_ORDER = [
 ];
 
 /** The area of a new file by its destination path; skills count once per skill folder. */
-function areaOf(destination) {
+function areaOf(destination: string): [area: string, key: string] {
   if (/(^|\/)skills\/[^/]+\//.test(destination)) return ["skills", destination.replace(/^(.*?skills\/[^/]+)\/.*$/, "$1")];
   if (/(^|\/)agents\/[^/]+$/.test(destination)) return ["roles", destination];
   const script = /(^|\/)bin\/([^/]+?)(?:\.ts|\/[^/]+\.ts)$/.exec(destination);
@@ -115,15 +126,23 @@ function areaOf(destination) {
 /**
  * Plain-language summary of the new files by area, for example
  * "27 skills, 6 roles, 4 settings files, 2 scripts"; "" when there are none.
- * @param {{destination: string}[]} writes the files the run creates
+ * writes are the files the run creates.
  */
-export function summarizeNewFiles(writes) {
-  const found = new Map();
+export function summarizeNewFiles(writes: { destination: string }[]): string {
+  const found = new Map<string, Set<string>>();
   for (const write of writes) {
     const [area, key] = areaOf(write.destination);
-    if (!found.has(area)) found.set(area, new Set());
-    found.get(area).add(key);
+    let keys = found.get(area);
+    if (!keys) {
+      keys = new Set();
+      found.set(area, keys);
+    }
+    keys.add(key);
   }
-  return AREA_ORDER.filter(([area]) => found.has(area))
-    .map(([area, one, many]) => `${found.get(area).size} ${found.get(area).size === 1 ? one : many}`).join(", ");
+  const parts: string[] = [];
+  for (const [area, one, many] of AREA_ORDER) {
+    const keys = found.get(area);
+    if (keys) parts.push(`${keys.size} ${keys.size === 1 ? one : many}`);
+  }
+  return parts.join(", ");
 }

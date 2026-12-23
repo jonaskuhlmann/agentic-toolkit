@@ -3,16 +3,67 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { deletionApproval } from "./state/approvals.ts";
+import type { ChangeApproval, DeletionApproval } from "./state/approvals.ts";
 import { ApprovalRequired } from "./state/errors.ts";
 import { RECORD_PATH, resolveDestination } from "./state/paths.ts";
 import { STATE_PROFILE_ID, loadRecord, serializeRecord, sha256 } from "./state/record.ts";
+import type { ManagedRecord } from "./state/record.ts";
 import { classifyDeletion, classifyWrite } from "./state/writes.ts";
+import type { PlannedDeletion, PlannedWrite } from "./state/writes.ts";
 import { collectOutputs } from "./profiles.ts";
+import type { Profile } from "./profiles.ts";
 
-function readCurrent(root, destination) {
+function readCurrent(root: string, destination: string): Buffer | null {
   const path = resolveDestination(root, destination);
   return existsSync(path) ? readFileSync(path) : null;
 }
+
+/**
+ * A file written under the approval rules but never recorded in the shared record (the
+ * self-ignoring worktree .gitignore, the Documentation Repo's create-once files). An
+ * optional local write without its approval is listed for review and in `skipped`,
+ * never in `pending`: declining it skips only this file and does not stop the plan.
+ */
+export type LocalWrite = Buffer | { content: Buffer; optional?: boolean; note?: string };
+
+export type InstallPlanOptions = {
+  /** Destination -> write approval. */
+  approvals?: Map<string, ChangeApproval>;
+  /** Destination -> deletion approval. */
+  deletionApprovals?: Map<string, DeletionApproval>;
+  /** Proposed .gitignore bytes, if needed. */
+  ignoreContent?: Buffer | null;
+  includeOptional?: string[];
+  /** Precomputed outputs (tests). */
+  outputs?: Map<string, Buffer>;
+  /** Further managed outputs (worktree files). */
+  extraOutputs?: Map<string, Buffer>;
+  localWrites?: Map<string, LocalWrite>;
+};
+
+/** A change that waits for its approval; it is shown with its exact bytes. */
+export type ReviewWrite = {
+  destination: string;
+  content: Buffer;
+  before: Buffer | null;
+  action: "approval-required";
+  optional?: true;
+  note?: string | null;
+};
+
+/** An optional local write that was left out for lack of approval. */
+export type SkippedWrite = { destination: string; content: Buffer; before: Buffer | null; note: string | null };
+
+export type InstallPlan = {
+  operation: string;
+  writes: PlannedWrite[];
+  reviewWrites: ReviewWrite[];
+  deletions: PlannedDeletion[];
+  reviewDeletions: DeletionApproval[];
+  pending: string[];
+  skipped: SkippedWrite[];
+  proposedRecord: ManagedRecord;
+};
 
 /**
  * Build the reviewable plan for a managed setup operation.
@@ -23,23 +74,9 @@ function readCurrent(root, destination) {
  * diff shown in one preview therefore is the diff that one approval round needs.
  * The record approval covers only that complete set; while any listed change still
  * lacks its approval, the plan stays pending and names the missing approvals.
- * @param {string} root target Git root
- * @param {object} profile loaded host profile
- * @param {string} operation
- * @param {object} [options]
- * @param {Map} [options.approvals] destination -> write approval
- * @param {Map} [options.deletionApprovals] destination -> deletion approval
- * @param {Buffer|null} [options.ignoreContent] proposed .gitignore bytes, if needed
- * @param {string[]} [options.includeOptional]
- * @param {Map<string, Buffer>} [options.outputs] precomputed outputs (tests)
- * @param {Map<string, Buffer>} [options.extraOutputs] further managed outputs (worktree files)
- * @param {Map<string, Buffer|{content: Buffer, optional?: boolean, note?: string}>} [options.localWrites]
- *   files written under the approval rules but never recorded in the shared record (the
- *   self-ignoring worktree .gitignore, the Documentation Repo's create-once files). An
- *   optional local write without its approval is listed for review and in `skipped`,
- *   never in `pending`: declining it skips only this file and does not stop the plan.
+ * root is the target Git root.
  */
-export function buildInstallPlan(root, profile, operation, {
+export function buildInstallPlan(root: string, profile: Profile, operation: string, {
   approvals = new Map(),
   deletionApprovals = new Map(),
   ignoreContent = null,
@@ -47,20 +84,20 @@ export function buildInstallPlan(root, profile, operation, {
   outputs = collectOutputs(profile, includeOptional),
   extraOutputs = new Map(),
   localWrites = new Map(),
-} = {}) {
+}: InstallPlanOptions = {}): InstallPlan {
   outputs = new Map([...outputs, ...extraOutputs]);
   const existing = loadRecord(root);
-  const pending = [];
-  const writes = [];
-  const reviewWrites = [];
+  const pending: string[] = [];
+  const writes: PlannedWrite[] = [];
+  const reviewWrites: ReviewWrite[] = [];
   // Optional local writes left out for lack of approval; they do not stop the plan.
-  const skipped = [];
-  const proposedRecord = new Map();
+  const skipped: SkippedWrite[] = [];
+  const proposedRecord: ManagedRecord = new Map();
   // Recorded files and deletions whose approval is still missing; the record covers them.
-  const missing = [];
+  const missing: string[] = [];
 
   for (const [destination, content] of outputs) {
-    let plan;
+    let plan: PlannedWrite | undefined;
     try {
       plan = classifyWrite(root, destination, content, existing, operation, approvals.get(destination));
     } catch (error) {
@@ -74,12 +111,12 @@ export function buildInstallPlan(root, profile, operation, {
     proposedRecord.set(destination, { profile_id: profile.profileId, output_sha256: sha256(content) });
   }
 
-  const deletions = [];
-  const reviewDeletions = [];
-  const pendingDeletions = new Set();
-  for (const [destination, entry] of existing) {
+  const deletions: PlannedDeletion[] = [];
+  const reviewDeletions: DeletionApproval[] = [];
+  const pendingDeletions = new Set<string>();
+  for (const destination of existing.keys()) {
     if (outputs.has(destination)) continue;
-    let deletion;
+    let deletion: PlannedDeletion | null;
     try {
       deletion = classifyDeletion(root, destination, existing, operation, deletionApprovals.get(destination));
     } catch (error) {
@@ -96,7 +133,8 @@ export function buildInstallPlan(root, profile, operation, {
   }
 
   for (const [destination, value] of localWrites) {
-    const { content, optional = false, note = null } = Buffer.isBuffer(value) ? { content: value } : value;
+    const local: Exclude<LocalWrite, Buffer> = Buffer.isBuffer(value) ? { content: value } : value;
+    const { content, optional = false, note = null } = local;
     const before = readCurrent(root, destination);
     if (before !== null && before.equals(content)) {
       writes.push({ destination, content, before, action: "unchanged" });
@@ -143,7 +181,7 @@ export function buildInstallPlan(root, profile, operation, {
   // The record protects itself: an existing record is treated as managed output.
   const stateContent = serializeRecord(proposedRecord);
   const currentState = readCurrent(root, RECORD_PATH);
-  const stateRecord = currentState === null
+  const stateRecord: ManagedRecord = currentState === null
     ? new Map()
     : new Map([[RECORD_PATH, { profile_id: STATE_PROFILE_ID, output_sha256: sha256(currentState) }]]);
   try {

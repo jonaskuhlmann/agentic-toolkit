@@ -8,30 +8,35 @@ import { ApprovalRequired, ManagedStateError } from "./state/errors.ts";
 import { resolveDestination } from "./state/paths.ts";
 import { sha256 } from "./state/record.ts";
 import { applyWrite } from "./state/writes.ts";
+import type { PlannedWrite } from "./state/writes.ts";
+import type { Out } from "../core/bin/shared/output.ts";
 import { previewWrite } from "./preview.ts";
 import { TOOLKIT_ROOT, collectOutputs, expandHome, isWithin, resolveLoose } from "./profiles.ts";
+import type { Profile } from "./profiles.ts";
 
 export class GenerationError extends ManagedStateError {
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "GenerationError";
   }
 }
 
-/**
- * Generate profile outputs into a separate directory.
- * @param {object} options
- * @param {string} options.root target Git root (already resolved)
- * @param {object} options.profile loaded host profile
- * @param {string} options.outputDir requested output directory
- * @param {string[]} [options.includeOptional]
- * @param {string[]} [options.approveChange]
- * @param {boolean} [options.authorize]
- * @param {boolean} [options.nonInteractive]
- * @param {() => Promise<boolean>} [options.confirm] interactive authorization
- * @param {(text: string) => void} [options.out]
- * @returns {Promise<number>} exit code
- */
+export type GenerateOptions = {
+  /** Target Git root (already resolved). */
+  root: string;
+  profile: Profile;
+  /** Requested output directory. */
+  outputDir: string;
+  includeOptional?: string[];
+  approveChange?: string[];
+  authorize?: boolean;
+  nonInteractive?: boolean;
+  /** Interactive authorization. */
+  confirm?: () => Promise<boolean>;
+  out?: Out;
+};
+
+/** Generate profile outputs into a separate directory; resolves to the exit code. */
 export async function runGeneration({
   root,
   profile,
@@ -42,7 +47,7 @@ export async function runGeneration({
   nonInteractive = false,
   confirm = async () => false,
   out = (text) => process.stdout.write(text),
-}) {
+}: GenerateOptions): Promise<number> {
   const destinationRoot = resolveLoose(expandHome(outputDir));
   if (
     isWithin(destinationRoot, root) ||
@@ -54,7 +59,7 @@ export async function runGeneration({
   }
   const outputs = collectOutputs(profile, includeOptional);
   const approvals = parseApprovals(approveChange, "generate");
-  const plans = [];
+  const plans: PlannedWrite[] = [];
   for (const [relative, content] of outputs) {
     const path = resolveDestination(destinationRoot, relative);
     const before = existsSync(path) ? readFileSync(path) : null;

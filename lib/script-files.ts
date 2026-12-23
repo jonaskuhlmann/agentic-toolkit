@@ -9,13 +9,13 @@ import { TOOLKIT_ROOT } from "./profiles.ts";
 const SOURCE = join(TOOLKIT_ROOT, "core", "bin");
 
 /** Target path of a script file, for example .agentic-toolkit/bin/task.ts. */
-const scriptPath = (file) => `${STATE_DIR}/bin/${file}`;
+const scriptPath = (file: string) => `${STATE_DIR}/bin/${file}`;
 
 /** Managed files below bin/ for the given script names: entry file and module folder. */
-export function scriptOutputs(...names) {
+export function scriptOutputs(...names: string[]): Map<string, Buffer> {
   const files = names.flatMap((name) => [
     ...(existsSync(join(SOURCE, `${name}.ts`)) ? [`${name}.ts`] : []),
     ...(existsSync(join(SOURCE, name)) ? readdirSync(join(SOURCE, name)).filter((file) => file.endsWith(".ts")).sort().map((file) => `${name}/${file}`) : []),
   ]);
-  return new Map(files.map((file) => [scriptPath(file), readFileSync(join(SOURCE, ...file.split("/")))]));
+  return new Map(files.map((file): [string, Buffer] => [scriptPath(file), readFileSync(join(SOURCE, ...file.split("/")))]));
 }

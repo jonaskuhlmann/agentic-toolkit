@@ -14,6 +14,7 @@ import {
   settingsFindings,
   validateTestManagement,
 } from "../core/bin/workspace.ts";
+import type { SettingsFile, SettingsRow } from "../core/bin/workspace/settings.ts";
 import { RECORD_PATH } from "./state/paths.ts";
 import { TOOLKIT_VERSION } from "./state/record.ts";
 import { parseJsonStrict } from "./state/strict-json.ts";
@@ -23,7 +24,7 @@ import { WORKTREE_CONFIG_PATH, WORKTREE_REPOS_PATTERN, validateBootstrap } from 
 
 export { TEST_MANAGEMENT_PATH, settingsFindings, validateTestManagement };
 
-const VALIDATORS = new Map([
+const VALIDATORS = new Map<string, (value: unknown) => unknown>([
   [WORKSPACE_CONFIG_PATH, validateRepositories],
   [PROJECT_CONFIG_PATH, validateProject],
   [WORKTREE_CONFIG_PATH, validateBootstrap],
@@ -32,26 +33,22 @@ const VALIDATORS = new Map([
 ]);
 
 /** The registry: the installed script's rows with the installer's validators. */
-export const SETTINGS = Object.freeze(SETTINGS_FILES.map((row) => Object.freeze({
-  ...row,
-  validate: VALIDATORS.has(row.path) ? VALIDATORS.get(row.path) : row.validate,
-})));
+export const SETTINGS: readonly SettingsFile[] = Object.freeze(SETTINGS_FILES.map((row): SettingsFile => {
+  const validate = VALIDATORS.get(row.path);
+  return Object.freeze(row.scope === "shared" && validate ? { ...row, validate } : { ...row });
+}));
 
-const strictJson = (bytes) => parseJsonStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+const strictJson = (bytes: Uint8Array) => parseJsonStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 
-/**
- * State of every registered settings file of a checkout.
- * @returns {{path: string, owner: string, scope: string, optional: boolean, writer: string|null,
- *   required: boolean, state: "ok"|"missing"|"invalid", detail: string}[]}
- */
-export function inspectSettings(root) {
+/** State of every registered settings file of a checkout. */
+export function inspectSettings(root: string): SettingsRow[] {
   return inspectSettingsFiles(root, { registry: SETTINGS, parse: strictJson });
 }
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)/;
 
 /** -1, 0 or 1 by major.minor.patch; null when either version is not of that form. */
-export function compareVersions(left, right) {
+export function compareVersions(left: string | null | undefined, right: string | null | undefined): number | null {
   const a = VERSION.exec(left ?? "");
   const b = VERSION.exec(right ?? "");
   if (!a || !b) return null;
@@ -66,9 +63,8 @@ export function compareVersions(left, right) {
  * The managed files' toolkit version when it is newer than this toolkit, else null:
  * someone on the team updated the toolkit, and running this older one would rewrite
  * the managed files with older content.
- * @returns {{recorded: string, current: string}|null}
  */
-export function versionDrift(root, current = TOOLKIT_VERSION) {
+export function versionDrift(root: string, current = TOOLKIT_VERSION): { recorded: string; current: string } | null {
   const recorded = readManagedRecord(root)?.toolkit_version;
   return typeof recorded === "string" && compareVersions(recorded, current) === 1 ? { recorded, current } : null;
 }
@@ -77,7 +73,7 @@ export function versionDrift(root, current = TOOLKIT_VERSION) {
  * Report lines for the settings findings and the version drift of a checkout; an
  * empty string when everything is in order.
  */
-export function describeSettingsFindings(root, { current = TOOLKIT_VERSION } = {}) {
+export function describeSettingsFindings(root: string, { current = TOOLKIT_VERSION }: { current?: string } = {}): string {
   const lines = settingsFindings(inspectSettings(root)).map((row) => `  ${describeSettingsRow(row)}`);
   if (lines.length) lines.unshift(`Settings need attention (${lines.length}):`);
   const drift = versionDrift(root, current);

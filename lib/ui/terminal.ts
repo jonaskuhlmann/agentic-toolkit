@@ -11,7 +11,31 @@ export const CURSOR_SHOW = "\x1b[?25h";
 const CLEAR_DOWN = "\x1b[J";
 
 /** Raised when the user cancels a prompt (Ctrl+C, SIGINT) or leaves a required value blank. */
-export class CancelledError extends Error {}
+export class CancelledError extends Error {
+  /** Descriptions of the setup steps executed before the cancellation, when a step records them. */
+  declare completed?: string[];
+}
+
+export type Input = NodeJS.ReadStream;
+export type Output = NodeJS.WriteStream;
+
+export type StyleName = "bold" | "dim" | "red" | "green" | "yellow" | "cyan" | "gray";
+/** Style functions; with color disabled each returns its text unchanged. */
+export type Style = Record<StyleName, (text: string) => string>;
+
+/** One key press: the raw sequence, the key name and the modifiers. */
+export type Key = { sequence: string; name?: string; ctrl: boolean; meta: boolean; shift: boolean };
+
+/** Raw-mode session on a TTY. */
+export type Terminal = {
+  columns(): number;
+  begin(options?: { hideCursor?: boolean }): void;
+  end(): void;
+  nextKey(): Promise<Key>;
+  render(lines: string[]): void;
+  finish(lines: string[]): void;
+  close(): void;
+};
 
 /** Raised for prompt input that cannot be used (end of input, unsupported answer). */
 export class UiError extends Error {}
@@ -21,12 +45,12 @@ export class UiError extends Error {}
  * runs, SIGINT aborts the signal handed to work instead of killing the process.
  * work must end soon after the abort (for example by terminating its child
  * process); then CancelledError is thrown, as for Ctrl+C at a prompt.
- * @template T
- * @param {(signal: AbortSignal) => Promise<T>} work
- * @param {{signals?: NodeJS.EventEmitter}} [options] SIGINT source (tests)
- * @returns {Promise<T>}
+ * signals is the SIGINT source (tests).
  */
-export async function interruptible(work, { signals = process } = {}) {
+export async function interruptible<T>(
+  work: (signal: AbortSignal) => Promise<T>,
+  { signals = process }: { signals?: NodeJS.EventEmitter } = {},
+): Promise<T> {
   const controller = new AbortController();
   const onSigint = () => controller.abort();
   signals.on("SIGINT", onSigint);
@@ -43,37 +67,35 @@ export async function interruptible(work, { signals = process } = {}) {
 }
 
 /** True when both streams are terminals; only then is the TUI used. */
-export function isInteractive({ stdin, stdout }) {
+export function isInteractive({ stdin, stdout }: { stdin?: Input; stdout?: Output }): boolean {
   return Boolean(stdin?.isTTY && stdout?.isTTY);
 }
 
 /** Colors only on a terminal and only while NO_COLOR is absent (https://no-color.org). */
-export function colorEnabled({ tty, env = {} }) {
+export function colorEnabled({ tty, env = {} }: { tty: boolean; env?: NodeJS.ProcessEnv }): boolean {
   return Boolean(tty) && !("NO_COLOR" in env);
 }
 
-const CODES = {
-  bold: [1, 22], dim: [2, 22], red: [31, 39], green: [32, 39], yellow: [33, 39], cyan: [36, 39], gray: [90, 39],
-};
-
 /** Style functions; with color disabled each returns its text unchanged. */
-export function styler(enabled) {
-  return Object.fromEntries(Object.entries(CODES).map(([name, [open, close]]) => [
-    name,
-    enabled ? (text) => `\x1b[${open}m${text}\x1b[${close}m` : (text) => `${text}`,
-  ]));
+export function styler(enabled: boolean): Style {
+  const paint = (open: number, close: number) =>
+    enabled ? (text: string) => `\x1b[${open}m${text}\x1b[${close}m` : (text: string) => `${text}`;
+  return {
+    bold: paint(1, 22), dim: paint(2, 22), red: paint(31, 39), green: paint(32, 39),
+    yellow: paint(33, 39), cyan: paint(36, 39), gray: paint(90, 39),
+  };
 }
 
-export function stripAnsi(text) {
+export function stripAnsi(text: string): string {
   return text.replace(ANSI, "");
 }
 
-export function hasColorCodes(text) {
+export function hasColorCodes(text: string): boolean {
   return new RegExp(SGR.source).test(text);
 }
 
 /** Terminal rows a line occupies at the given width (wrapped lines count once per row). */
-function rowsOf(line, columns) {
+function rowsOf(line: string, columns: number): number {
   return Math.max(1, Math.ceil(stripAnsi(line).length / columns));
 }
 
@@ -81,16 +103,16 @@ function rowsOf(line, columns) {
  * Raw-mode session on a TTY. Keys go into a queue so typed-ahead keys are never
  * lost between prompts; stdin flows only while a prompt waits for a key.
  */
-export function createTerminal({ stdin, stdout }) {
-  const queue = [];
-  let waiter = null;
+export function createTerminal({ stdin, stdout }: { stdin: Input; stdout: Output }): Terminal {
+  const queue: Key[] = [];
+  let waiter: ((key: Key) => void) | null = null;
   let listening = false;
   let rawActive = false;
   let cursorHidden = false;
   let rows = 0;
 
-  const onKeypress = (sequence, key = {}) => {
-    const entry = { sequence: sequence ?? "", name: key.name, ctrl: Boolean(key.ctrl), meta: Boolean(key.meta), shift: Boolean(key.shift) };
+  const onKeypress = (sequence: string | undefined, key: Partial<Key> = {}) => {
+    const entry: Key = { sequence: sequence ?? "", name: key.name, ctrl: Boolean(key.ctrl), meta: Boolean(key.meta), shift: Boolean(key.shift) };
     if (waiter) {
       const resolve = waiter;
       waiter = null;
@@ -150,7 +172,8 @@ export function createTerminal({ stdin, stdout }) {
       stdin.pause();
     },
     nextKey() {
-      if (queue.length) return Promise.resolve(queue.shift());
+      const queued = queue.shift();
+      if (queued !== undefined) return Promise.resolve(queued);
       return new Promise((resolve) => {
         waiter = resolve;
       });

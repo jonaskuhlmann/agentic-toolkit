@@ -1,17 +1,18 @@
 // Strict JSON: standard JSON.parse semantics plus rejection of duplicate keys. Every read fails closed.
 import { readFileSync } from "node:fs";
 
+import { errorMessage } from "../../core/bin/shared/errors.ts";
 import { InvalidRecord } from "./errors.ts";
 
-export function parseJsonStrict(text) {
+export function parseJsonStrict(text: string): unknown {
   let index = 0;
-  const fail = (message) => {
+  function fail(message: string): never {
     throw new SyntaxError(`${message} at position ${index}`);
-  };
+  }
   const skip = () => {
     while (index < text.length && " \t\n\r".includes(text[index])) index += 1;
   };
-  const parseString = () => {
+  const parseString = (): string => {
     const start = index;
     index += 1;
     while (index < text.length && text[index] !== '"') {
@@ -22,12 +23,12 @@ export function parseJsonStrict(text) {
     index += 1;
     return JSON.parse(text.slice(start, index));
   };
-  const parseValue = () => {
+  const parseValue = (): unknown => {
     skip();
     const char = text[index];
     if (char === "{") {
       index += 1;
-      const result = Object.create(null);
+      const result: Record<string, unknown> = Object.create(null);
       const keys = new Set();
       skip();
       if (text[index] === "}") {
@@ -58,7 +59,7 @@ export function parseJsonStrict(text) {
     }
     if (char === "[") {
       index += 1;
-      const result = [];
+      const result: unknown[] = [];
       skip();
       if (text[index] === "]") {
         index += 1;
@@ -90,16 +91,12 @@ export function parseJsonStrict(text) {
   return value;
 }
 
-export function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-export function readJsonFile(path, label) {
+export function readJsonFile(path: string, label: string): unknown {
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
     return parseJsonStrict(text);
   } catch (error) {
     if (error instanceof InvalidRecord) throw error;
-    throw new InvalidRecord(`cannot read ${label}: ${error.message}`);
+    throw new InvalidRecord(`cannot read ${label}: ${errorMessage(error)}`);
   }
 }

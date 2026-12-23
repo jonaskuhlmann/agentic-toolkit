@@ -1,28 +1,55 @@
 // Prompt implementations: tuiPrompts (raw-mode keys on a TTY) and plainPrompts
-// (line-based, the 1.0.0 wording). Both expose the same calls:
-//   select({message, choices:[{value,label?,hint?,key?}], initial?, plain?, fallback?, unsupported?}) → value
-//   multiSelect({message, choices, initial?: value[]}) → value[]
-//   input({message, initial?, optional?, hint?}) → string
-//   confirm({message, initial?: boolean}) → boolean
-//   editList({message: (n) => string, hint?}) → string[]
+// (line-based, the 1.0.0 wording). Both expose the same calls (type Prompts).
 // Ctrl+C rejects with CancelledError; a blank required value cancels as well.
 import { createInterface } from "node:readline";
+import type { Interface } from "node:readline";
 
+import { errorMessage } from "../../core/bin/shared/errors.ts";
 import { CancelledError, UiError, createTerminal } from "./terminal.ts";
+import type { Input, Key, Output, Style } from "./terminal.ts";
 
-const normalize = (choices) => choices.map((choice) => (typeof choice === "string" ? { value: choice } : choice));
-const labelOf = (choice) => choice.label ?? choice.value;
+export type Choice<T extends string = string> = { value: T; label?: string; hint?: string; key?: string };
 
-function cancelledMissing(message) {
+export type SelectOptions<T extends string = string> = {
+  message: string;
+  choices: readonly (T | Choice<T>)[];
+  initial?: T;
+  /** Question text of the plain prompt, replacing the generated one. */
+  plain?: string;
+  /** Plain prompt only: the answer for a blank or unknown input. */
+  fallback?: T;
+  /** Plain prompt only: what an unknown answer is called in the error. */
+  unsupported?: string;
+};
+export type MultiSelectOptions = { message: string; choices: readonly (string | Choice)[]; initial?: string[] };
+export type InputOptions = { message: string; initial?: string; optional?: boolean; hint?: string };
+export type ConfirmOptions = { message: string; initial?: boolean };
+export type EditListOptions = { message: (index: number) => string; hint?: string };
+
+export type Prompts = {
+  select<T extends string>(options: SelectOptions<T>): Promise<T>;
+  multiSelect(options: MultiSelectOptions): Promise<string[]>;
+  input(options: InputOptions): Promise<string>;
+  confirm(options: ConfirmOptions): Promise<boolean>;
+  editList(options: EditListOptions): Promise<string[]>;
+  close(): void;
+};
+
+function normalize<T extends string>(choices: readonly (T | Choice<T>)[]): Choice<T>[] {
+  return choices.map((choice) => (typeof choice === "string" ? { value: choice } : choice));
+}
+const labelOf = (choice: Choice) => choice.label ?? choice.value;
+
+function cancelledMissing(message: string) {
   return new CancelledError(`cancelled; missing ${message}`);
 }
 
 /** Line-based prompts for pipes, files and dumb terminals; no ANSI output. */
-export function plainPrompts({ stdin, stdout }) {
-  let reader = null;
-  let lines = null;
-  const ask = async (question) => {
-    if (!reader) {
+export function plainPrompts({ stdin, stdout }: { stdin: Input; stdout: Output }): Prompts {
+  let reader: Interface | null = null;
+  let lines: AsyncIterator<string> | null = null;
+  const ask = async (question: string) => {
+    if (!lines) {
       reader = createInterface({ input: stdin, terminal: false });
       lines = reader[Symbol.asyncIterator]();
     }
@@ -31,14 +58,17 @@ export function plainPrompts({ stdin, stdout }) {
     if (done) throw new UiError("EOF when reading a line");
     return value;
   };
-  const question = (message, { initial, listed = "", optional, hint } = {}) => {
+  const question = (
+    message: string,
+    { initial, listed = "", optional, hint }: { initial?: string; listed?: string; optional?: boolean; hint?: string } = {},
+  ) => {
     if (initial !== undefined && initial !== "") return `${message} [${initial}] (${listed}Enter accepts the default): `;
     if (optional) return `${message} (${listed}${hint ?? "blank to finish"}): `;
     return `${message} (${listed}blank cancels): `;
   };
 
   return {
-    async select({ message, choices, initial, plain, fallback, unsupported }) {
+    async select<T extends string>({ message, choices, initial, plain, fallback, unsupported }: SelectOptions<T>) {
       const options = normalize(choices);
       const listed = `choices: ${options.map((choice) => choice.value).join(", ")}; `;
       const answer = (await ask(plain ?? question(message, { initial, listed }))).trim();
@@ -53,7 +83,7 @@ export function plainPrompts({ stdin, stdout }) {
       if (fallback !== undefined) return fallback;
       throw new UiError(`unsupported ${unsupported ?? message}: ${answer}`);
     },
-    async multiSelect({ message, choices, initial = [] }) {
+    async multiSelect({ message, choices, initial = [] }: MultiSelectOptions) {
       const options = normalize(choices);
       const listed = `choices: ${options.map((choice) => choice.value).join(", ")}; comma-separated; `;
       const answer = (await ask(question(message, { initial: initial.join(", "), listed, optional: true, hint: "blank for none" }))).trim();
@@ -63,20 +93,20 @@ export function plainPrompts({ stdin, stdout }) {
       if (unknown.length) throw new UiError(`unsupported ${message}: ${unknown.join(", ")}`);
       return options.map((choice) => choice.value).filter((value) => picked.includes(value));
     },
-    async input({ message, initial, optional = false, hint }) {
+    async input({ message, initial, optional = false, hint }: InputOptions) {
       const answer = (await ask(question(message, { initial, optional, hint }))).trim();
       if (answer) return answer;
       if (initial !== undefined && initial !== "") return initial;
       if (optional) return "";
       throw cancelledMissing(message);
     },
-    async confirm({ message, initial = false }) {
+    async confirm({ message, initial = false }: ConfirmOptions) {
       const answer = (await ask(`${message} ${initial ? "[Y/n]" : "[y/N]"} `)).trim().toLowerCase();
       if (!answer) return initial;
       return answer === "y" || answer === "yes";
     },
-    async editList({ message, hint = "blank to finish" }) {
-      const items = [];
+    async editList({ message, hint = "blank to finish" }: EditListOptions) {
+      const items: string[] = [];
       for (;;) {
         const item = (await ask(`${message(items.length + 1)} (${hint}): `)).trim();
         if (!item) return items;
@@ -89,19 +119,31 @@ export function plainPrompts({ stdin, stdout }) {
   };
 }
 
-const isCancel = (key) => key.ctrl && key.name === "c";
-const isSubmit = (key) => key.name === "return" || key.name === "enter";
+const isCancel = (key: Key) => key.ctrl && key.name === "c";
+const isSubmit = (key: Key) => key.name === "return" || key.name === "enter";
 
 /** Raw-mode prompts on a TTY: arrow keys, space, Enter; Ctrl+C cancels. */
-export function tuiPrompts({ stdin, stdout, style }) {
+export function tuiPrompts({ stdin, stdout, style }: { stdin: Input; stdout: Output; style: Style }): Prompts {
   const terminal = createTerminal({ stdin, stdout });
-  const help = (text) => style.dim(text);
-  const title = (message) => `${style.cyan("?")} ${style.bold(message)}`;
-  const answered = (message, value) => `${style.green("✔")} ${style.bold(message)} ${style.dim("›")} ${value}`;
+  const help = (text: string) => style.dim(text);
+  const title = (message: string) => `${style.cyan("?")} ${style.bold(message)}`;
+  const answered = (message: string, value: string) => `${style.green("✔")} ${style.bold(message)} ${style.dim("›")} ${value}`;
 
-  /** Run one prompt loop: draw(state) → lines, onKey(key) → {done, value} | undefined. */
-  async function session({ message, hideCursor = true, draw, onKey, summary }) {
-    const cancelled = (note) => terminal.finish([`${style.red("✖")} ${style.bold(message)} ${style.dim(`› ${note}`)}`]);
+  /** Run one prompt loop: draw() → lines, onKey(key) → {done, value} | undefined. */
+  async function session<R>({
+    message,
+    hideCursor = true,
+    draw,
+    onKey,
+    summary,
+  }: {
+    message: string;
+    hideCursor?: boolean;
+    draw: () => string[];
+    onKey: (key: Key) => { done: true; value: R } | undefined;
+    summary: (value: R) => string;
+  }): Promise<R> {
+    const cancelled = (note: string) => terminal.finish([`${style.red("✖")} ${style.bold(message)} ${style.dim(`› ${note}`)}`]);
     terminal.begin({ hideCursor });
     try {
       terminal.render(draw());
@@ -115,7 +157,7 @@ export function tuiPrompts({ stdin, stdout, style }) {
         try {
           result = onKey(key);
         } catch (error) {
-          cancelled(error.message);
+          cancelled(errorMessage(error));
           throw error;
         }
         if (result?.done) {
@@ -129,8 +171,8 @@ export function tuiPrompts({ stdin, stdout, style }) {
     }
   }
 
-  const prompts = {
-    async select({ message, choices, initial }) {
+  const prompts: Prompts = {
+    async select<T extends string>({ message, choices, initial }: SelectOptions<T>) {
       const options = normalize(choices);
       let cursor = Math.max(0, options.findIndex((choice) => choice.value === initial));
       return session({
@@ -153,10 +195,10 @@ export function tuiPrompts({ stdin, stdout, style }) {
           }
           return undefined;
         },
-        summary: (value) => answered(message, labelOf(options.find((choice) => choice.value === value))),
+        summary: (value) => answered(message, labelOf(options.find((choice) => choice.value === value) ?? { value })),
       });
     },
-    async multiSelect({ message, choices, initial = [] }) {
+    async multiSelect({ message, choices, initial = [] }: MultiSelectOptions) {
       const options = normalize(choices);
       const selected = new Set(initial);
       let cursor = 0;
@@ -190,7 +232,7 @@ export function tuiPrompts({ stdin, stdout, style }) {
         summary: (values) => answered(message, values.length ? values.join(", ") : style.dim("none")),
       });
     },
-    async input({ message, initial, optional = false, hint }) {
+    async input({ message, initial, optional = false, hint }: InputOptions) {
       let text = "";
       const shownDefault = initial !== undefined && initial !== "" ? ` ${style.dim(`[${initial}]`)}` : "";
       const blank = shownDefault ? "Enter accepts the default" : optional ? (hint ?? "blank to finish") : "blank cancels";
@@ -202,7 +244,7 @@ export function tuiPrompts({ stdin, stdout, style }) {
           if (isSubmit(key)) {
             const value = text.trim();
             if (value) return { done: true, value };
-            if (shownDefault) return { done: true, value: initial };
+            if (shownDefault && initial !== undefined) return { done: true, value: initial };
             if (optional) return { done: true, value: "" };
             throw cancelledMissing(message);
           }
@@ -214,7 +256,7 @@ export function tuiPrompts({ stdin, stdout, style }) {
         summary: (value) => answered(message, value || style.dim("none")),
       });
     },
-    async confirm({ message, initial = false }) {
+    async confirm({ message, initial = false }: ConfirmOptions) {
       return session({
         message,
         draw: () => [`${title(message)} ${style.dim(initial ? "(Y/n)" : "(y/N)")}`],
@@ -227,8 +269,8 @@ export function tuiPrompts({ stdin, stdout, style }) {
         summary: (value) => answered(message, value ? "yes" : "no"),
       });
     },
-    async editList({ message, hint = "blank to finish" }) {
-      const items = [];
+    async editList({ message, hint = "blank to finish" }: EditListOptions) {
+      const items: string[] = [];
       for (;;) {
         const item = await prompts.input({ message: message(items.length + 1), optional: true, hint });
         if (!item) return items;

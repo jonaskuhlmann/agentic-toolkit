@@ -4,32 +4,52 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { MODEL_TIERS, TOOL_GROUPS, renderRole, roleExtension } from "./roles.ts";
+import { isObject } from "../core/bin/shared/files.ts";
+import { errorMessage } from "../core/bin/shared/errors.ts";
+import { MODEL_TIERS, TOOL_GROUPS, isModelTier, isRoleFormat, isToolGroup, renderRole, roleExtension } from "./roles.ts";
+import type { RoleFormat } from "./roles.ts";
 
 export const TOOLKIT_ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 export const PROFILE_ROOT = join(TOOLKIT_ROOT, "profiles");
 
-const ROLE_FORMATS = new Set(["claude-agent", "copilot-agent", "codex-toml"]);
 const EVIDENCE_FIELDS = ["url", "section", "verified_on", "access_limits"];
 
+/** A skill or role of a profile: its name and its toolkit-relative source. */
+export type SourceEntry = [name: string, source: string];
+
+export type Profile = Readonly<{
+  profileId: string;
+  skillsDir: string;
+  rolesDir: string;
+  worktreesDir: string;
+  skills: SourceEntry[];
+  formatEvidence: unknown[];
+  runtimeTested: boolean;
+  optionalSkills: SourceEntry[];
+  roles: SourceEntry[];
+  roleFormat: RoleFormat;
+  modelTiers: Readonly<Record<string, string>> | null;
+  toolNames: Readonly<Record<string, readonly string[]>> | null;
+}>;
+
 export class ProfileError extends Error {
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "ProfileError";
   }
 }
 
 /** Expand a leading ~ like Python's Path.expanduser(). */
-export function expandHome(value) {
+export function expandHome(value: string): string {
   if (value === "~") return homedir();
   if (value.startsWith("~/") || value.startsWith(`~${sep}`)) return join(homedir(), value.slice(2));
   return value;
 }
 
 /** Resolve like Python's non-strict Path.resolve(): realpath of the existing part. */
-export function resolveLoose(value) {
+export function resolveLoose(value: string): string {
   let current = resolve(value);
-  const rest = [];
+  const rest: string[] = [];
   while (!existsSync(current)) {
     const parent = dirname(current);
     if (parent === current) break;
@@ -46,18 +66,14 @@ export function resolveLoose(value) {
 }
 
 /** True when child equals parent or lies below it. */
-export function isWithin(child, parent) {
+export function isWithin(child: string, parent: string): boolean {
   if (child === parent) return true;
   const prefix = parent.endsWith(sep) ? parent : parent + sep;
   return child.startsWith(prefix);
 }
 
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** Host ids with a profile definition, sorted; shown as choices in the host prompt. */
-export function listHosts() {
+export function listHosts(): string[] {
   return readdirSync(PROFILE_ROOT, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(PROFILE_ROOT, entry.name, "profile.json")))
     .map((entry) => entry.name)
@@ -68,15 +84,30 @@ export function listHosts() {
  * Validate a profile's model_tiers map. Absent means roles inherit the session
  * model (null); present means every tier maps to a non-empty string, no extras.
  */
-function parseModelTiers(value) {
+function parseModelTiers(value: unknown): Readonly<Record<string, string>> | null {
   if (value === undefined) return null;
   if (!isObject(value)) throw new ProfileError("model_tiers must map every model tier to a host model");
   const keys = Object.keys(value);
-  const complete = keys.length === MODEL_TIERS.size && keys.every((key) => MODEL_TIERS.has(key));
-  if (!complete || !keys.every((key) => typeof value[key] === "string" && value[key].trim())) {
-    throw new ProfileError("model_tiers must map every model tier to a host model");
+  const complete = keys.length === MODEL_TIERS.size && keys.every((key) => isModelTier(key));
+  if (!complete) throw new ProfileError("model_tiers must map every model tier to a host model");
+  const tiers: Record<string, string> = {};
+  for (const tier of MODEL_TIERS) {
+    const model = value[tier];
+    if (typeof model !== "string" || !model.trim()) {
+      throw new ProfileError("model_tiers must map every model tier to a host model");
+    }
+    tiers[tier] = model;
   }
-  return Object.freeze(Object.fromEntries([...MODEL_TIERS].map((tier) => [tier, value[tier]])));
+  return Object.freeze(tiers);
+}
+
+function isToolList(names: unknown): names is string[] {
+  return (
+    Array.isArray(names) &&
+    names.length > 0 &&
+    names.every((tool) => typeof tool === "string" && tool.trim() && !tool.includes(",")) &&
+    new Set(names).size === names.length
+  );
 }
 
 /**
@@ -84,28 +115,29 @@ function parseModelTiers(value) {
  * default tools (null); present means every tool group maps to a non-empty
  * list of non-empty, unique host tool names, no extras.
  */
-function parseToolNames(value) {
+function parseToolNames(value: unknown): Readonly<Record<string, readonly string[]>> | null {
   if (value === undefined) return null;
   const message = "tool_names must map every tool group to host tool names";
   if (!isObject(value)) throw new ProfileError(message);
   const keys = Object.keys(value);
-  const complete = keys.length === TOOL_GROUPS.size && keys.every((key) => TOOL_GROUPS.has(key));
-  const valid = (names) =>
-    Array.isArray(names) &&
-    names.length > 0 &&
-    names.every((tool) => typeof tool === "string" && tool.trim() && !tool.includes(",")) &&
-    new Set(names).size === names.length;
-  if (!complete || !keys.every((key) => valid(value[key]))) throw new ProfileError(message);
-  return Object.freeze(Object.fromEntries([...TOOL_GROUPS].map((group) => [group, Object.freeze([...value[group]])])));
+  const complete = keys.length === TOOL_GROUPS.size && keys.every((key) => isToolGroup(key));
+  if (!complete) throw new ProfileError(message);
+  const toolNames: Record<string, readonly string[]> = {};
+  for (const group of TOOL_GROUPS) {
+    const names = value[group];
+    if (!isToolList(names)) throw new ProfileError(message);
+    toolNames[group] = Object.freeze([...names]);
+  }
+  return Object.freeze(toolNames);
 }
 
-export function loadProfile(host) {
+export function loadProfile(host: string): Profile {
   const profilePath = join(PROFILE_ROOT, String(host), "profile.json");
-  let values;
+  let values: unknown;
   try {
     values = JSON.parse(readFileSync(profilePath, "utf8"));
   } catch (error) {
-    throw new ProfileError(`cannot load host profile ${host}: ${error.message}`);
+    throw new ProfileError(`cannot load host profile ${host}: ${errorMessage(error)}`);
   }
   if (!isObject(values) || values.id !== host) {
     throw new ProfileError(`profile identity does not match ${host}`);
@@ -132,14 +164,14 @@ export function loadProfile(host) {
   if (!Array.isArray(optionalSkills) || !Array.isArray(roles)) {
     throw new ProfileError("optional skills and roles must be lists");
   }
-  if (!ROLE_FORMATS.has(roleFormat)) {
+  if (!isRoleFormat(roleFormat)) {
     throw new ProfileError("profile has no verified role output format");
   }
   if (!Array.isArray(evidence) || evidence.length === 0) {
     throw new ProfileError("profile requires official format evidence before generation");
   }
-  const parsedSkills = [];
-  const parsedOptionalSkills = [];
+  const parsedSkills: SourceEntry[] = [];
+  const parsedOptionalSkills: SourceEntry[] = [];
   const destinations = new Set();
   for (const [entries, target] of [
     [skills, parsedSkills],
@@ -161,7 +193,7 @@ export function loadProfile(host) {
       target.push([name, source]);
     }
   }
-  const parsedRoles = [];
+  const parsedRoles: SourceEntry[] = [];
   const roleDestinations = new Set();
   for (const role of roles) {
     if (!isObject(role) || typeof role.name !== "string") {
@@ -200,7 +232,7 @@ export function loadProfile(host) {
 }
 
 /** Resolve a toolkit-relative source and reject escapes from the toolkit tree. */
-export function resolveToolkitSource(source, kind) {
+export function resolveToolkitSource(source: string, kind: string): string {
   const resolved = resolveLoose(join(TOOLKIT_ROOT, source));
   if (!isWithin(resolved, TOOLKIT_ROOT)) {
     throw new ProfileError(`${kind} source escapes toolkit core: ${source}`);
@@ -208,7 +240,7 @@ export function resolveToolkitSource(source, kind) {
   return resolved;
 }
 
-function compareParts(left, right) {
+function compareParts(left: string, right: string): number {
   const a = left.split("/");
   const b = right.split("/");
   for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
@@ -217,9 +249,9 @@ function compareParts(left, right) {
   return a.length - b.length;
 }
 
-function listSourceFiles(sourceRoot) {
-  const files = [];
-  const walk = (directory, prefix) => {
+function listSourceFiles(sourceRoot: string): string[] {
+  const files: string[] = [];
+  const walk = (directory: string, prefix: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const absolute = join(directory, entry.name);
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -237,20 +269,21 @@ function listSourceFiles(sourceRoot) {
   return files.sort(compareParts);
 }
 
-/**
- * Collect generated outputs for a profile: Map of POSIX destination -> Buffer.
- * @param {ReturnType<typeof loadProfile>} profile
- * @param {Iterable<string>} optional selected optional skill names
- */
-export function collectOutputs(profile, optional = []) {
+/** Collect generated outputs for a profile: Map of POSIX destination -> Buffer; optional names the selected optional skills. */
+export function collectOutputs(profile: Profile, optional: Iterable<string> = []): Map<string, Buffer> {
   const optionalSources = new Map(profile.optionalSkills);
   const selected = [...new Set(optional)];
   const unknown = selected.filter((name) => !optionalSources.has(name)).sort();
   if (unknown.length) {
     throw new ProfileError(`unknown optional skills: ${unknown.join(", ")}`);
   }
-  const outputs = new Map();
-  const selectedSkills = [...profile.skills, ...selected.sort().map((name) => [name, optionalSources.get(name)])];
+  const outputs = new Map<string, Buffer>();
+  const selectedOptional: SourceEntry[] = [];
+  for (const name of selected.sort()) {
+    const source = optionalSources.get(name);
+    if (source !== undefined) selectedOptional.push([name, source]);
+  }
+  const selectedSkills = [...profile.skills, ...selectedOptional];
   for (const [name, source] of selectedSkills) {
     const sourceRoot = resolveToolkitSource(source, "skill");
     if (!existsSync(sourceRoot) || !lstatSync(sourceRoot).isDirectory()) {

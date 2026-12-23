@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, ftruncateSync, openSync, readSync, wri
 import { ManagedConflict } from "./errors.ts";
 
 /** Write bytes without following symlinks; verify the expected current bytes first. */
-export function writeBytes(path, expected, content) {
+export function writeBytes(path: string, expected: Buffer | null, content: Buffer): void {
   const noFollow = constants.O_NOFOLLOW ?? 0;
   const flags =
     expected === null

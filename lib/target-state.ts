@@ -13,10 +13,24 @@ import { WORKSPACE_CONFIG_PATH, defaultRoot } from "./workspace-config.ts";
 
 export class TargetError extends Error {}
 
+/**
+ * A classified setup target.
+ * root: the repository root (repo, installation with one candidate);
+ * workspaceRoot: the parent of repos/ for a repository there, or the target for a Workspace Root;
+ * candidates: Primary Repository candidates of a Workspace Root installation;
+ * repositories: repository roots already in <folder>/repos/ (partial stage 1).
+ */
+export type TargetState =
+  | { kind: "missing" | "empty"; target: string }
+  | { kind: "folder"; target: string; repositories: string[] }
+  | { kind: "repo"; target: string; root: string; workspaceRoot: string | null }
+  | { kind: "installation"; target: string; root: string; workspaceRoot: string | null; candidates?: undefined }
+  | { kind: "installation"; target: string; root?: string; workspaceRoot: string; candidates: string[] };
+
 /** Subdirectories of <folder>/repos/ that are repository roots, sorted by name. */
-export function repositoriesIn(folder) {
+export function repositoriesIn(folder: string): string[] {
   const repos = join(folder, ROLE_DIRS.own);
-  let names;
+  let names: string[];
   try {
     names = readdirSync(repos, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch {
@@ -26,20 +40,12 @@ export function repositoriesIn(folder) {
 }
 
 /** Primary Repository candidates below a Workspace Root: repos/<x>/ with a shared workspace.json. */
-export function primaryCandidates(workspaceRoot) {
+export function primaryCandidates(workspaceRoot: string): string[] {
   return repositoriesIn(workspaceRoot).filter((path) => existsSync(join(path, ...WORKSPACE_CONFIG_PATH.split("/"))));
 }
 
-/**
- * Classify a target path.
- * @returns {{kind: "missing"|"empty"|"folder"|"repo"|"installation", target: string,
- *   root?: string, workspaceRoot?: string|null, candidates?: string[], repositories?: string[]}}
- *   root: the repository root (repo, installation with one candidate);
- *   workspaceRoot: the parent of repos/ for a repository there, or the target for a Workspace Root;
- *   candidates: Primary Repository candidates of a Workspace Root installation;
- *   repositories: repository roots already in <folder>/repos/ (partial stage 1).
- */
-export function detectTarget(path) {
+/** Classify a target path. */
+export function detectTarget(path: string): TargetState {
   const resolved = resolveLoose(expandHome(path));
   let stat;
   try {
@@ -51,8 +57,9 @@ export function detectTarget(path) {
   const target = realpathSync(resolved);
   const root = gitRootOf(target);
   if (root) {
-    const kind = existsSync(join(root, ...RECORD_PATH.split("/"))) ? "installation" : "repo";
-    return { kind, target, root, workspaceRoot: defaultRoot(root) };
+    const workspaceRoot = defaultRoot(root);
+    if (existsSync(join(root, ...RECORD_PATH.split("/")))) return { kind: "installation", target, root, workspaceRoot };
+    return { kind: "repo", target, root, workspaceRoot };
   }
   if (!readdirSync(target).length) return { kind: "empty", target };
   const candidates = primaryCandidates(target);
@@ -63,7 +70,7 @@ export function detectTarget(path) {
 }
 
 /** One line describing the detected state, printed before the first question. */
-export function describeTarget(state) {
+export function describeTarget(state: TargetState): string {
   switch (state.kind) {
     case "missing":
       return `Target: ${state.target} (does not exist yet; it is created after your approval)`;
@@ -76,6 +83,6 @@ export function describeTarget(state) {
     default:
       return state.root
         ? `Target: ${state.target} (toolkit already installed in ${state.root})`
-        : `Target: ${state.target} (a team workspace folder with ${state.candidates.length} repositories to choose from)`;
+        : `Target: ${state.target} (a team workspace folder with ${(state.candidates ?? []).length} repositories to choose from)`;
   }
 }

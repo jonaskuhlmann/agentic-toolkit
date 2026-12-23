@@ -9,7 +9,7 @@ export const STATE_DIR = ".agentic-toolkit";
 export const RECORD_PATH = `${STATE_DIR}/managed.json`;
 export const LOCAL_PATH = `${STATE_DIR}/local.json`;
 
-export function validatedRelativePath(value) {
+export function validatedRelativePath(value: unknown): string {
   if (typeof value !== "string" || !value || value.includes("\\")) {
     throw new InvalidRecord("managed paths must be nonempty POSIX relative paths");
   }
@@ -22,7 +22,7 @@ export function validatedRelativePath(value) {
   return value;
 }
 
-export function isSymlink(path) {
+export function isSymlink(path: string): boolean {
   try {
     return lstatSync(path).isSymbolicLink();
   } catch {
@@ -31,7 +31,7 @@ export function isSymlink(path) {
 }
 
 /** Resolve a POSIX target-relative path below root, rejecting traversal and symlinks. */
-export function resolveDestination(root, relative) {
+export function resolveDestination(root: string, relative: string): string {
   if (!relative || typeof relative !== "string" || relative.includes("\\")) {
     throw new UnsafePath(`invalid target-relative path: ${JSON.stringify(relative)}`);
   }
@@ -53,6 +53,6 @@ export function resolveDestination(root, relative) {
   return path;
 }
 
-export function readCurrent(path) {
+export function readCurrent(path: string): Buffer | null {
   return existsSync(path) ? readFileSync(path) : null;
 }

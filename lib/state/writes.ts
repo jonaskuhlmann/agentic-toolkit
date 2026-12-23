@@ -3,16 +3,26 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync } from "node
 import { dirname } from "node:path";
 
 import { approval, deletionApproval, sameApproval, sameDeletionApproval } from "./approvals.ts";
+import type { ChangeApproval, DeletionApproval } from "./approvals.ts";
 import { ApprovalRequired, InvalidRecord, ManagedConflict, UnsafePath } from "./errors.ts";
 import { LOCAL_PATH, isSymlink, readCurrent, resolveDestination, validatedRelativePath } from "./paths.ts";
 import { sha256 } from "./record.ts";
+import type { ManagedRecord } from "./record.ts";
 import { writeBytes } from "./write-bytes.ts";
 
-/**
- * Classify one proposed write against the current bytes and the ownership record.
- * @returns {{destination: string, content: Buffer, before: Buffer|null, action: string}}
- */
-export function classifyWrite(root, destination, proposed, record, operation, granted = null) {
+export type WriteAction = "create" | "adopt" | "update" | "unchanged";
+export type PlannedWrite = { destination: string; content: Buffer; before: Buffer | null; action: WriteAction };
+export type PlannedDeletion = { destination: string; before: Buffer };
+
+/** Classify one proposed write against the current bytes and the ownership record. */
+export function classifyWrite(
+  root: string,
+  destination: string,
+  proposed: Buffer,
+  record: ManagedRecord,
+  operation: string,
+  granted: ChangeApproval | null = null,
+): PlannedWrite {
   const relative = validatedRelativePath(destination);
   if (relative === LOCAL_PATH) {
     throw new UnsafePath("personal local settings cannot be managed as shared output");
@@ -45,11 +55,14 @@ export function classifyWrite(root, destination, proposed, record, operation, gr
   return { destination: relative, content: proposed, before: current, action: "update" };
 }
 
-/**
- * Classify removal of an obsolete managed file. Returns null when it is already gone.
- * @returns {{destination: string, before: Buffer}|null}
- */
-export function classifyDeletion(root, destination, record, operation, granted = null) {
+/** Classify removal of an obsolete managed file. Returns null when it is already gone. */
+export function classifyDeletion(
+  root: string,
+  destination: string,
+  record: ManagedRecord,
+  operation: string,
+  granted: DeletionApproval | null = null,
+): PlannedDeletion | null {
   const relative = validatedRelativePath(destination);
   const managed = record.get(relative);
   if (managed === undefined) throw new InvalidRecord(`unowned file is not a deletion candidate: ${relative}`);
@@ -67,7 +80,7 @@ export function classifyDeletion(root, destination, record, operation, granted =
 }
 
 /** Apply a classified write after rechecking the previewed bytes. */
-export function applyWrite(root, plan) {
+export function applyWrite(root: string, plan: PlannedWrite): WriteAction {
   const path = resolveDestination(root, plan.destination);
   mkdirSync(dirname(path), { recursive: true });
   resolveDestination(root, plan.destination);
@@ -86,7 +99,7 @@ export function applyWrite(root, plan) {
 }
 
 /** Delete a classified obsolete file after rechecking the previewed bytes. */
-export function applyDeletion(root, plan) {
+export function applyDeletion(root: string, plan: PlannedDeletion): void {
   const path = resolveDestination(root, plan.destination);
   const current = existsSync(path) && lstatSync(path).isFile() ? readFileSync(path) : null;
   if (current === null || !current.equals(plan.before)) {

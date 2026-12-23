@@ -20,6 +20,8 @@ import {
   validUrl,
   validateWorkspace,
 } from "../core/bin/workspace.ts";
+import type { RepositoryEntry, Role, WorkspaceConfig } from "../core/bin/workspace/config.ts";
+import { errorMessage } from "../core/bin/shared/errors.ts";
 import { git, remoteHead } from "./git.ts";
 import { InvalidRecord } from "./state/errors.ts";
 import { STATE_DIR } from "./state/paths.ts";
@@ -42,7 +44,7 @@ export const TEAM_README_SOURCE = join(TOOLKIT_ROOT, "lib", "templates", "team-r
  * by default; `AGENTS.md` is the file it shares with Codex. Evidence and runtime status:
  * docs/host-compatibility.md.
  */
-export const ORIENTATION_PATH = Object.freeze({
+export const ORIENTATION_PATH: Readonly<Record<string, string>> = Object.freeze({
   "claude-code": "CLAUDE.md",
   "copilot-vscode": "AGENTS.md",
   "codex-cli": "AGENTS.md",
@@ -50,8 +52,11 @@ export const ORIENTATION_PATH = Object.freeze({
 export const ORIENTATION_SOURCE = join(TOOLKIT_ROOT, "lib", "templates", "orientation.md");
 export { PRIMARY_ROLES, ROLES, WORKSPACE_FOLDERS, documentationEntry, renderIndex, repositoryPath };
 
+/** A workspace configuration to write; index_file may also be given as indexFile. */
+export type WorkspaceInput = { indexFile?: string; index_file?: string; repositories: RepositoryEntry[] };
+
 /** Run a workspace-script validator and report its errors as invalid records. */
-function checked(action) {
+function checked<T>(action: () => T): T {
   try {
     return action();
   } catch (error) {
@@ -61,16 +66,16 @@ function checked(action) {
 }
 
 /** Validate a workspace configuration ({repositories: [...]}); return a normalized copy. */
-export function validateRepositories(value) {
+export function validateRepositories(value: unknown): WorkspaceConfig {
   return checked(() => validateWorkspace(value));
 }
 
 /** Default workspace root: the parent of repos/ when the target lies in <workspace>/repos/. */
-export function defaultRoot(root) {
+export function defaultRoot(root: string): string | null {
   return basename(dirname(root)) === ROLE_DIRS.own ? dirname(dirname(root)) : null;
 }
 
-export function serializeWorkspace(config) {
+export function serializeWorkspace(config: WorkspaceInput): Buffer {
   const indexFile = config.indexFile ?? config.index_file;
   const checked = validateRepositories({ ...(indexFile === undefined ? {} : { index_file: indexFile }), repositories: config.repositories });
   // index_file is written only when set, so an existing workspace.json keeps its bytes.
@@ -78,7 +83,7 @@ export function serializeWorkspace(config) {
 }
 
 /** Read the existing shared workspace.json, or null when absent. Fails closed when malformed. */
-export function readWorkspace(root) {
+export function readWorkspace(root: string): WorkspaceConfig | null {
   const path = join(root, ...WORKSPACE_CONFIG_PATH.split("/"));
   let stat;
   try {
@@ -92,7 +97,7 @@ export function readWorkspace(root) {
     parsed = parseJsonStrict(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path)));
   } catch (error) {
     if (error instanceof InvalidRecord) throw error;
-    throw new InvalidRecord(`cannot read workspace configuration: ${error.message}`);
+    throw new InvalidRecord(`cannot read workspace configuration: ${errorMessage(error)}`);
   }
   return validateRepositories(parsed);
 }
@@ -101,7 +106,7 @@ export function readWorkspace(root) {
  * Make a repository location given on the command line usable from any directory:
  * URLs and scp-like locations stay as given, local paths become absolute.
  */
-export function normalizeUrl(value, cwd = process.cwd()) {
+export function normalizeUrl(value: string, cwd = process.cwd()): string {
   const text = expandHome(value.trim());
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(text) || isAbsolute(text) || /^[^/\\:]{2,}:./.test(text)) return text;
   return resolve(cwd, text);
@@ -111,12 +116,16 @@ export function normalizeUrl(value, cwd = process.cwd()) {
  * Parse --workspace-repo NAME=URL[#BRANCH][:documentation|own|reference]. The branch
  * defaults to main and the role to own in a documentation workspace (D4), else reference.
  */
-export function parseRepositoryFlag(value, cwd = process.cwd(), { documentation = false } = {}) {
+export function parseRepositoryFlag(
+  value: string,
+  cwd = process.cwd(),
+  { documentation = false }: { documentation?: boolean } = {},
+): RepositoryEntry {
   const equals = value.indexOf("=");
   if (equals <= 0) throw new InvalidRecord(`invalid --workspace-repo value (expected NAME=URL[#BRANCH][:documentation|own|reference]): ${value}`);
   const name = value.slice(0, equals);
   let rest = value.slice(equals + 1);
-  let role = documentation ? "own" : "reference";
+  let role: Role = documentation ? "own" : "reference";
   for (const candidate of ROLES) {
     if (rest.endsWith(`:${candidate}`)) {
       role = candidate;
@@ -136,7 +145,7 @@ export function parseRepositoryFlag(value, cwd = process.cwd(), { documentation 
 }
 
 /** Replace entries with the same name and append new ones, keeping the existing order. */
-export function mergeRepositories(base, additions) {
+export function mergeRepositories(base: RepositoryEntry[], additions: RepositoryEntry[]): RepositoryEntry[] {
   const result = base.map((entry) => ({ ...entry }));
   for (const entry of additions) {
     const index = result.findIndex((item) => item.name === entry.name);
@@ -151,7 +160,7 @@ export function mergeRepositories(base, additions) {
  * its origin URL (else its absolute path), its current branch and the Primary
  * Repository role (own, or documentation for a Documentation Repo).
  */
-export function targetRepository(root, role = "own") {
+export function targetRepository(root: string, role: Role = "own"): RepositoryEntry {
   if (!PRIMARY_ROLES.includes(role)) throw new InvalidRecord(`Primary Repository role must be documentation or own, not ${role}`);
   const name = basename(root);
   if (!validName(name)) {
@@ -164,21 +173,22 @@ export function targetRepository(root, role = "own") {
 }
 
 /** The listed Primary Repository entry (documentation or own) that is the target, or null. */
-export function selfRepository(repositories, root, workspaceRoot) {
+export function selfRepository(repositories: RepositoryEntry[], root: string, workspaceRoot: string): RepositoryEntry | null {
   return findSelf(repositories, root, workspaceRoot);
 }
 
 /** Workspace folders that do not exist yet (the root first when it is missing). */
-export function planFolders(workspaceRoot) {
+export function planFolders(workspaceRoot: string): string[] {
   return [workspaceRoot, ...WORKSPACE_FOLDERS.map((folder) => join(workspaceRoot, folder))].filter((path) => !existsSync(path));
 }
+
+export type RepositoryPlan = { entry: RepositoryEntry; path: string; action: "this repository" | "clone" | "fast-forward" };
 
 /**
  * Per repository: the sync action setup previews. The target repository is never
  * cloned or moved; a missing clone is cloned, an existing one fast-forwarded.
- * @returns {{entry: object, path: string, action: "this repository"|"clone"|"fast-forward"}[]}
  */
-export function planRepositories(workspaceRoot, root, repositories) {
+export function planRepositories(workspaceRoot: string, root: string, repositories: RepositoryEntry[]): RepositoryPlan[] {
   const self = selfRepository(repositories, root, workspaceRoot);
   return repositories.map((entry) => {
     if (entry === self) return { entry, path: root, action: "this repository" };
@@ -188,7 +198,7 @@ export function planRepositories(workspaceRoot, root, repositories) {
 }
 
 /** Managed (shared) target files added by the workspace location. */
-export function workspaceOutputs(config) {
+export function workspaceOutputs(config: WorkspaceInput): Map<string, Buffer> {
   return new Map([
     [WORKSPACE_CONFIG_PATH, serializeWorkspace(config)],
     ...scriptOutputs("workspace"),
@@ -196,7 +206,7 @@ export function workspaceOutputs(config) {
 }
 
 /** Managed (shared) task status script, part of every setup. */
-export function taskOutputs() {
+export function taskOutputs(): Map<string, Buffer> {
   return scriptOutputs("shared", "task");
 }
 
@@ -206,24 +216,22 @@ export const ORIENTATION_SKIP_NOTE = "orientation not added";
 /**
  * The orientation template as a section appended to an existing host file: its title
  * becomes a second-level heading and its closing note names the append.
- * @returns {Buffer}
  */
-export function orientationSection() {
+export function orientationSection(): Buffer {
   const text = readFileSync(ORIENTATION_SOURCE, "utf8")
     .replace(/^# /, "## ")
     .replace("created this file once", "appended this section once");
   return Buffer.from(text);
 }
 
-/**
- * Existing host file plus the orientation section; the existing bytes stay the prefix.
- * @param {Buffer} before
- * @returns {Buffer}
- */
-export function appendOrientation(before) {
+/** Existing host file plus the orientation section; the existing bytes stay the prefix. */
+export function appendOrientation(before: Buffer): Buffer {
   const separator = before.length === 0 ? "" : before.at(-1) === 0x0a ? "\n" : "\n\n";
   return Buffer.concat([before, Buffer.from(separator), orientationSection()]);
 }
+
+/** A team write: the bytes, or bytes the user may decline without stopping setup. */
+export type TeamWrite = Buffer | { content: Buffer; optional: true; note: string };
 
 /**
  * Unrecorded writes of a documentation repository, each proposed only when the target
@@ -234,17 +242,19 @@ export function appendOrientation(before) {
  *   stopping setup.
  * The files go through the normal preview and approval but are never recorded in
  * managed.json, so later reruns neither propose, update nor delete them.
- * @param {string} root target Git root
- * @param {object} self the target's entry in the proposed repository list
- * @param {{repositories: object[]}|null} previous the committed workspace.json, if any
- * @param {string} [host] the setup host (profile id); no orientation file without a mapping
- * @returns {Map<string, Buffer|{content: Buffer, optional: true, note: string}>}
+ * `self` is the target's entry in the proposed repository list, `previous` the committed
+ * workspace.json, `host` the setup host: no orientation file without a mapping.
  */
-export function teamWrites(root, self, previous, host) {
-  const writes = new Map();
+export function teamWrites(
+  root: string,
+  self: RepositoryEntry | null | undefined,
+  previous: WorkspaceConfig | null | undefined,
+  host?: string,
+): Map<string, TeamWrite> {
+  const writes = new Map<string, TeamWrite>();
   if (self?.role !== "documentation") return writes;
   if (previous && documentationEntry(previous.repositories)?.name === self.name) return writes;
-  const stat = (path) => {
+  const stat = (path: string) => {
     try {
       return lstatSync(join(root, ...path.split("/")));
     } catch {
@@ -252,7 +262,7 @@ export function teamWrites(root, self, previous, host) {
     }
   };
   if (!existsSync(join(root, ...TEAM_README_PATH.split("/")))) writes.set(TEAM_README_PATH, readFileSync(TEAM_README_SOURCE));
-  const orientation = Object.hasOwn(ORIENTATION_PATH, host ?? "") ? ORIENTATION_PATH[host] : null;
+  const orientation = host !== undefined && Object.hasOwn(ORIENTATION_PATH, host) ? ORIENTATION_PATH[host] : null;
   if (!orientation) return writes;
   const existing = stat(orientation);
   if (!existing) {
@@ -266,7 +276,12 @@ export function teamWrites(root, self, previous, host) {
 }
 
 /** Preview lines for folders, repositories and the index. */
-export function describeWorkspace(workspaceRoot, root, repositories, indexFile = DEFAULT_INDEX_FILE) {
+export function describeWorkspace(
+  workspaceRoot: string,
+  root: string,
+  repositories: RepositoryEntry[],
+  indexFile = DEFAULT_INDEX_FILE,
+): string {
   const rootLayout = resolveLoose(workspaceRoot) === resolveLoose(root);
   const lines = [`Workspace root: ${workspaceRoot}`];
   if (rootLayout) lines.push(`Root layout: ${workspaceRoot} is the documentation repository`);
@@ -294,35 +309,42 @@ export function describeWorkspace(workspaceRoot, root, repositories, indexFile =
  * Repository name proposed for a URL: its last path segment without a trailing
  * ".git"; null when that is no valid workspace repository name.
  */
-export function deriveName(url) {
+export function deriveName(url: string): string | null {
   const trimmed = String(url).trim().replace(/[\\/]+$/, "").replace(/\.git$/i, "");
   const name = trimmed.split(/[\\/:]/).pop() ?? "";
   return validName(name) ? name : null;
 }
 
+export type BranchProposal = { branch: string; source: "remote" | "empty" | "fallback"; detail: string };
+
 /**
  * Branch proposal for a repository URL (PRD R7): the remote default branch from
  * git ls-remote --symref; main when the query fails or the remote has no default
  * branch yet (source "empty": reachable but without commits).
- * @returns {Promise<{branch: string, source: "remote"|"empty"|"fallback", detail: string}>}
  */
-export async function proposeBranch(url, { signal } = {}) {
+export async function proposeBranch(url: string, { signal }: { signal?: AbortSignal } = {}): Promise<BranchProposal> {
   const head = await remoteHead(url, { signal });
   if (head.branch) return { branch: head.branch, source: "remote", detail: "" };
   return { branch: DEFAULT_BRANCH, source: head.status === 0 ? "empty" : "fallback", detail: head.detail };
 }
 
 /** The remote default branch of url, or null when git ls-remote cannot tell it. */
-export async function defaultBranch(url) {
+export async function defaultBranch(url: string): Promise<string | null> {
   const proposal = await proposeBranch(url);
   return proposal.source === "remote" ? proposal.branch : null;
 }
+
+export type ProposedRepository = Omit<RepositoryEntry, "name"> & { name: string | null };
 
 /**
  * Repository entry proposed for a URL alone (R7); name null when none can be derived.
  * In a documentation workspace the proposal is a source repository (own), else a reference.
  */
-export function proposeRepository(url, branch, { documentation = false } = {}) {
+export function proposeRepository(
+  url: string,
+  branch: string,
+  { documentation = false }: { documentation?: boolean } = {},
+): ProposedRepository {
   return { name: deriveName(url), url, branch, role: documentation ? "own" : "reference" };
 }
 
@@ -332,15 +354,16 @@ export const ROLE_EXPLANATIONS = Object.freeze({
   reference: "read only: the AI can read it but never changes it",
 });
 
+export type RoleChangePlan = { name: string; role: Role; move: { from: string; to: string } | null; blocked: string | null };
+
 /**
  * Plan changing the role of a listed repository between own and reference (D5, D6).
  * The clone moves between repos/ and refs/ only when it is clean and has no linked
  * worktrees and the target folder is free; otherwise the plan is blocked with the reason.
  * A repository without a clone has nothing to move.
- * @returns {{name: string, role: string, move: {from: string, to: string}|null, blocked: string|null}}
  */
-export function roleChangePlan(workspaceRoot, entry, role) {
-  const plan = { name: entry.name, role, move: null, blocked: null };
+export function roleChangePlan(workspaceRoot: string, entry: RepositoryEntry, role: Role): RoleChangePlan {
+  const plan: RoleChangePlan = { name: entry.name, role, move: null, blocked: null };
   if (!["own", "reference"].includes(role) || !["own", "reference"].includes(entry.role)) {
     plan.blocked = `${entry.name}: only own and reference repositories can change role`;
     return plan;

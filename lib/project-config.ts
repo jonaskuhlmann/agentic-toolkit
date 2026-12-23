@@ -6,6 +6,8 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { errorMessage } from "../core/bin/shared/errors.ts";
+import { isObject } from "../core/bin/shared/files.ts";
 import { validBranch } from "../core/bin/workspace.ts";
 import { InvalidRecord } from "./state/errors.ts";
 import { STATE_DIR } from "./state/paths.ts";
@@ -16,7 +18,8 @@ export const PROJECT_CONFIG_PATH = `${STATE_DIR}/project.json`;
 export const PROJECT_SCHEMA_VERSION = 1;
 const PROJECT_KEYS = ["branch_prefix", "hosts", "schema_version", "skills"];
 
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+/** Team settings: the host, its selected optional skills and the task branch prefix. */
+export type ProjectConfig = { schema_version: number; hosts: string[]; skills: string[]; branch_prefix: string };
 
 /**
  * Validate a team settings object; return a normalized copy (skills sorted).
@@ -24,7 +27,7 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
  * optional skills of that host's profile) and branch_prefix ("" or a prefix that
  * forms a valid branch name with a task slug).
  */
-export function validateProject(value) {
+export function validateProject(value: unknown): ProjectConfig {
   if (!isObject(value)) throw new InvalidRecord("team settings must be an object");
   const keys = Object.keys(value).sort();
   if (keys.length !== PROJECT_KEYS.length || keys.some((key, index) => key !== PROJECT_KEYS[index])) {
@@ -34,11 +37,11 @@ export function validateProject(value) {
     throw new InvalidRecord(`team settings schema_version must be ${PROJECT_SCHEMA_VERSION}`);
   }
   const hosts = listHosts();
-  if (!Array.isArray(value.hosts) || value.hosts.length !== 1 || !hosts.includes(value.hosts[0])) {
-    throw new InvalidRecord(`team settings hosts must list exactly one host (one of ${hosts.join(", ")})`);
-  }
-  const [host] = value.hosts;
-  if (!Array.isArray(value.skills) || !value.skills.every((name) => typeof name === "string" && name)) {
+  const hostsMessage = `team settings hosts must list exactly one host (one of ${hosts.join(", ")})`;
+  if (!Array.isArray(value.hosts) || value.hosts.length !== 1) throw new InvalidRecord(hostsMessage);
+  const host: unknown = value.hosts[0];
+  if (typeof host !== "string" || !hosts.includes(host)) throw new InvalidRecord(hostsMessage);
+  if (!Array.isArray(value.skills) || !value.skills.every((name): name is string => typeof name === "string" && name !== "")) {
     throw new InvalidRecord("team settings skills must be a list of optional skill names");
   }
   if (new Set(value.skills).size !== value.skills.length) throw new InvalidRecord("team settings skills must be unique");
@@ -52,7 +55,7 @@ export function validateProject(value) {
   return { schema_version: PROJECT_SCHEMA_VERSION, hosts: [host], skills: [...value.skills].sort(), branch_prefix: prefix };
 }
 
-export function serializeProject(config) {
+export function serializeProject(config: unknown): Buffer {
   return Buffer.from(`${JSON.stringify(validateProject(config), null, 2)}\n`, "utf8");
 }
 
@@ -60,7 +63,7 @@ export function serializeProject(config) {
  * Read the committed team settings, or null when absent. Fails closed (InvalidRecord)
  * when the file is no regular file, malformed JSON or invalid.
  */
-export function readProject(root) {
+export function readProject(root: string): ProjectConfig | null {
   const path = join(root, ...PROJECT_CONFIG_PATH.split("/"));
   let stat;
   try {
@@ -74,7 +77,7 @@ export function readProject(root) {
     parsed = parseJsonStrict(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path)));
   } catch (error) {
     if (error instanceof InvalidRecord) throw new InvalidRecord(`${PROJECT_CONFIG_PATH}: ${error.message}`);
-    throw new InvalidRecord(`cannot read ${PROJECT_CONFIG_PATH}: ${error.message}`);
+    throw new InvalidRecord(`cannot read ${PROJECT_CONFIG_PATH}: ${errorMessage(error)}`);
   }
   try {
     return validateProject(parsed);
@@ -87,11 +90,8 @@ export function readProject(root) {
 /**
  * The team settings for a host and its selected optional skills; the branch prefix
  * of the previous settings is kept (empty on first setup).
- * @param {string} host
- * @param {string[]} skills
- * @param {{branch_prefix: string}|null} previous
  */
-export function projectFor(host, skills, previous = null) {
+export function projectFor(host: string, skills: Iterable<string>, previous: ProjectConfig | null = null): ProjectConfig {
   return validateProject({
     schema_version: PROJECT_SCHEMA_VERSION,
     hosts: [host],
@@ -101,6 +101,6 @@ export function projectFor(host, skills, previous = null) {
 }
 
 /** Managed (shared) target file holding the team settings. */
-export function projectOutputs(config) {
+export function projectOutputs(config: unknown): Map<string, Buffer> {
   return new Map([[PROJECT_CONFIG_PATH, serializeProject(config)]]);
 }

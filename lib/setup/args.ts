@@ -1,11 +1,64 @@
 // Command-line options and their validation.
 import { parseArgs } from "node:util";
+import type { ParseArgsOptionsConfig } from "node:util";
 
+import { errorMessage } from "../../core/bin/shared/errors.ts";
 import { indexFileProblem, validIndexFile, validName } from "../../core/bin/workspace.ts";
-import { MODES } from "../structure-plan.ts";
+import { isRole } from "../../core/bin/workspace/config.ts";
+import type { RepositoryEntry, Role } from "../../core/bin/workspace/config.ts";
+import { isWorktreeLocation } from "../state/preferences.ts";
+import type { WorktreeLocation } from "../state/preferences.ts";
+import { isMode } from "../structure-plan.ts";
+import type { Mode } from "../structure-plan.ts";
 import { PRIMARY_ROLES } from "../workspace-config.ts";
-import { WORKTREE_LOCATIONS, WORKTREE_SKILL } from "../worktree-config.ts";
+import { WORKTREE_SKILL } from "../worktree-config.ts";
+import type { Bootstrap } from "../worktree-config.ts";
 import { UsageError } from "./errors.ts";
+
+/** The parsed command line. */
+export type CliArgs = {
+  target?: string;
+  operation?: "setup" | "generate";
+  host?: string;
+  mode?: Mode;
+  primaryRepo?: string;
+  primaryName?: string;
+  primaryRole?: Role;
+  worktreeLocation?: WorktreeLocation;
+  worktreeBase?: string;
+  workspaceRoot?: string;
+  workspaceRepo: string[];
+  removeWorkspaceRepo: string[];
+  workspaceIndexFile?: string;
+  worktreeCopy: string[];
+  worktreeCommand: string[];
+  includeOptional: string[];
+  /** Only the explicitly given names; checked against committed team settings. */
+  includeOptionalGiven: string[];
+  noWorktree: boolean;
+  outputDir?: string;
+  approveChange: string[];
+  approveDelete: string[];
+  authorize: boolean;
+  initialCommit: boolean;
+  nonInteractive: boolean;
+  help: boolean;
+};
+
+/** A change of role for one listed repository, with the move of its clone when there is one. */
+export type RoleChange = { name: string; role: Role; move: { from: string; to: string } | null };
+
+/** The command line plus what the rerun menu and the setup steps add before the shared setup path. */
+export type SetupArgs = CliArgs & {
+  hostSwitch?: boolean;
+  convert?: boolean;
+  teamSkills?: boolean;
+  introShown?: boolean;
+  assumedPrimaryRole?: Role;
+  roleChange?: RoleChange;
+  addRepositories?: RepositoryEntry[];
+  bootstrapOverride?: Bootstrap;
+};
 
 const OPTIONS = {
   operation: { type: "string" },
@@ -31,24 +84,25 @@ const OPTIONS = {
   "initial-commit": { type: "boolean", default: false },
   "non-interactive": { type: "boolean", default: false },
   help: { type: "boolean", short: "h", default: false },
-};
+} satisfies ParseArgsOptionsConfig;
 
-export function parseCliArgs(argv) {
+export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
   } catch (error) {
-    throw new UsageError(error.message);
+    throw new UsageError(errorMessage(error));
   }
   const { values, positionals } = parsed;
   if (positionals.length > 1) {
     throw new UsageError(`unrecognized arguments: ${positionals.slice(1).join(" ")}`);
   }
-  if (values.operation !== undefined && !["setup", "generate"].includes(values.operation)) {
-    throw new UsageError(`argument --operation: invalid choice: '${values.operation}' (choose from 'setup', 'generate')`);
+  const operation = values.operation;
+  if (operation !== undefined && operation !== "setup" && operation !== "generate") {
+    throw new UsageError(`argument --operation: invalid choice: '${operation}' (choose from 'setup', 'generate')`);
   }
   const location = values["worktree-location"];
-  if (location !== undefined && !WORKTREE_LOCATIONS.includes(location)) {
+  if (location !== undefined && !isWorktreeLocation(location)) {
     throw new UsageError(`argument --worktree-location: invalid choice: '${location}' (choose from 'repo', 'home', 'custom', 'workspace')`);
   }
   const noWorktree = values["no-worktree"];
@@ -77,11 +131,11 @@ export function parseCliArgs(argv) {
   const workspaceFlags = values["workspace-root"] !== undefined || values["workspace-repo"].length > 0 || removals.length > 0 ||
     indexFile !== undefined;
   const mode = values.mode;
-  if (mode !== undefined && !MODES.includes(mode)) {
+  if (mode !== undefined && !isMode(mode)) {
     throw new UsageError(`argument --mode: invalid choice: '${mode}' (choose from 'single', 'workspace')`);
   }
   const primaryRole = values["primary-role"];
-  if (primaryRole !== undefined && !PRIMARY_ROLES.includes(primaryRole)) {
+  if (primaryRole !== undefined && !(isRole(primaryRole) && PRIMARY_ROLES.includes(primaryRole))) {
     throw new UsageError(`argument --primary-role: invalid choice: '${primaryRole}' (choose from 'own', 'documentation')`);
   }
   if (primaryRole !== undefined && (mode === "single" || noWorktree || values["worktree-base"] !== undefined ||
@@ -111,7 +165,7 @@ export function parseCliArgs(argv) {
     : [...new Set([...values["include-optional"], WORKTREE_SKILL])];
   return {
     target: positionals[0],
-    operation: values.operation,
+    operation,
     host: values.host,
     mode,
     primaryRepo: values["primary-repo"],

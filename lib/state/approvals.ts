@@ -1,19 +1,22 @@
 // Hash-bound approvals for --approve-change and --approve-delete.
 import { ManagedStateError } from "./errors.ts";
 
+export type ChangeApproval = { operation: string; destination: string; before: string | null; after: string };
+export type DeletionApproval = { operation: string; destination: string; before: string };
+
 /** Hash-bound approval of one existing-file write. `before` is null for a missing file. */
-export function approval(operation, destination, before, after) {
+export function approval(operation: string, destination: string, before: string | null, after: string): ChangeApproval {
   return { operation, destination, before, after };
 }
 
 /** Hash-bound approval of one managed-file deletion. */
-export function deletionApproval(operation, destination, before) {
+export function deletionApproval(operation: string, destination: string, before: string): DeletionApproval {
   return { operation, destination, before };
 }
 
 /** Parse --approve-change PATH=BEFORE:AFTER values; "-" marks a missing before-hash. */
-export function parseApprovals(values, operation) {
-  const approvals = new Map();
+export function parseApprovals(values: string[], operation: string): Map<string, ChangeApproval> {
+  const approvals = new Map<string, ChangeApproval>();
   for (const value of values) {
     const equals = value.indexOf("=");
     const colon = equals < 0 ? -1 : value.indexOf(":", equals + 1);
@@ -26,8 +29,8 @@ export function parseApprovals(values, operation) {
 }
 
 /** Parse --approve-delete PATH=SHA256 values. */
-export function parseDeletionApprovals(values, operation) {
-  const approvals = new Map();
+export function parseDeletionApprovals(values: string[], operation: string): Map<string, DeletionApproval> {
+  const approvals = new Map<string, DeletionApproval>();
   for (const value of values) {
     const equals = value.indexOf("=");
     if (equals < 0) throw new ManagedStateError(`invalid --approve-delete value: ${value}`);
@@ -37,7 +40,7 @@ export function parseDeletionApprovals(values, operation) {
   return approvals;
 }
 
-export function sameApproval(left, right) {
+export function sameApproval(left: ChangeApproval | null | undefined, right: ChangeApproval): boolean {
   return (
     left != null &&
     left.operation === right.operation &&
@@ -47,7 +50,7 @@ export function sameApproval(left, right) {
   );
 }
 
-export function sameDeletionApproval(left, right) {
+export function sameDeletionApproval(left: DeletionApproval | null | undefined, right: DeletionApproval): boolean {
   return (
     left != null &&
     left.operation === right.operation &&
