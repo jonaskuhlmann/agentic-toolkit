@@ -8,8 +8,8 @@ Git, and the tests need no network: remotes in the tests are local bare reposito
 bun test --timeout 60000
 ```
 
-The typecheck runs `tsc` in strict mode over `core/bin`, in CI on every pull
-request. Its dependencies are pinned in `typecheck/`, apart from the package, so
+The typecheck runs `tsc` in strict mode over `bin`, `core/bin` and `lib`, in CI
+on every pull request. Its dependencies are pinned in `typecheck/`, apart from the package, so
 installing them needs the registry once.
 
 ```text
@@ -62,7 +62,9 @@ The suites under `test/` cover:
 - `managed-state.test.mjs` and `cli.test.mjs`: preview, operation
   authorization, hash-bound diff and deletion approval, local-edit conflicts,
   unsafe paths, malformed or symlinked records, ignore verification of
-  `local.json`, readable output, and one-round toolkit updates.
+  `local.json`, readable output, and one-round toolkit updates. A managed file
+  that is no longer shipped and already gone leaves the record; one that is
+  still shipped and missing stays a conflict.
 - `preview.test.mjs`: unified-diff hunk order against recorded fixtures.
 - `worktree-config.test.mjs` and `worktree-script.test.mjs`: the four worktree
   locations, bootstrap detection and confirmation, `--worktree-copy`,
@@ -112,7 +114,12 @@ The suites under `test/` cover:
 - `compat.test.mjs`: targets set up by the 1.5.0 installer, extracted from the
   tag `v1.5.0` with `git archive` into a temporary directory, update without
   migration and keep `workspace.json` and `local.json`; every 1.5.0 flag is
-  accepted. It needs the local tag `v1.5.0` and fails without it.
+  accepted. A deleted old `.mjs` script no longer stops the update, and setup
+  names the lines that still call it without changing a file or the exit status.
+  It needs the local tag `v1.5.0` and fails without it.
+- `old-calls.test.mjs`: the notice for old calls in `CLAUDE.md`, `AGENTS.md`
+  and the team's own skills and agents: file and line, `node` calls apart from
+  plain mentions, no hit in files listed in `managed.json`, and no write.
 - `ui.test.mjs`: the prompt layer on a virtual terminal (arrow keys, shortcut
   keys, multi-select with Space, text input, Ctrl+C restoring raw mode and the
   cursor, `NO_COLOR`), boxes clamped to the terminal width without losing
@@ -120,9 +127,9 @@ The suites under `test/` cover:
   fallback without a TTY, and pseudo-terminal tests of the CLI (AC-19, AC-20 in
   part).
 - `package.test.mjs`: package identity (`private`, `Apache-2.0`, Bun `>=1.3.3`,
-  the `test` script and no dependencies).
+  the `test` script, no dependencies and the entry `bin/agentic-toolkit.ts`).
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
-  than 500 lines, except `bin/agentic-toolkit.mjs` and `lib/managed-state.mjs`.
+  than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
   Git repository writes `managed.json` with `toolkit_version`; from a missing
   path in workspace mode with flags only, it previews stage 1 without writes,

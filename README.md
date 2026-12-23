@@ -918,7 +918,8 @@ worktrees are attached:
   file. Inspect it (`git diff -- <path>`), restore it or move your edits, then
   rerun. An approval never overrides a conflict.
 - Files the new version no longer ships are offered for deletion only when
-  unchanged, each with its own approval.
+  unchanged, each with its own approval. A file that is already gone needs no
+  approval; setup drops its entry from `managed.json`.
 - An optional diff (the orientation section appended to an existing
   `CLAUDE.md` or `AGENTS.md` in a new Documentation Repo) is shown like any
   other diff, but declining it skips only that file: setup prints, for
@@ -1046,6 +1047,18 @@ terminals, Windows consoles and macOS is untested.
 
 ## Release Notes
 
+### Unreleased
+
+- **Deleted old scripts no longer stop an update.** A managed file the toolkit
+  no longer ships and that is already gone, such as one of the three `.mjs`
+  scripts you deleted, is dropped from `managed.json` instead of stopping setup.
+- **Setup names old calls.** It lists every line in `CLAUDE.md`, `AGENTS.md` and
+  your own skills and agents that still points at a removed `.mjs` script, with
+  file and line. It changes none of these files and does not change the exit
+  status.
+- **The installer is TypeScript.** `bin/` and `lib/` are `.ts` files checked by
+  `tsc`, with the same command: `bunx github:jonaskuhlmann/agentic-toolkit`.
+
 ### 2.0.0
 
 Breaking changes:
@@ -1149,11 +1162,13 @@ explicitly approved step. Checks and their limits are listed in
 `docs/verification.md`.
 
 `cd typecheck && bun install --frozen-lockfile && bun run check` typechecks
-`core/bin` in strict mode, as CI does on every pull request. In `core/bin`,
-`task.ts`, `workspace.ts` and `worktree.ts` are the entry files, each with its
-modules in the folder of the same name, and `shared/` imports from none of
-those folders. No script in `bin/`, `lib/` or `core/bin/` may have more than 500
-lines, except `bin/agentic-toolkit.mjs` and `lib/managed-state.mjs`.
+`bin`, `core/bin` and `lib` in strict mode, as CI does on every pull request. In
+`core/bin`, `task.ts`, `workspace.ts` and `worktree.ts` are the entry files,
+each with its modules in the folder of the same name, and `shared/` imports from
+none of those folders. In `lib`, `setup/` holds the steps of the setup flow
+(`run.ts` starts them) and `state/` holds the records, approvals and writes of
+`managed.json`. No script in `bin/`, `lib/` or `core/bin/` may have more than
+500 lines.
 
 To release for installs from GitHub, set `version` in `package.json`, commit,
 and push a matching tag (`git tag v<version> && git push origin v<version>`).
