@@ -1,16 +1,14 @@
 # Verification
 
-Run every check from the `toolkit/` directory. They need Node.js 22 or later,
-npm and Git, and no network: remotes in the tests are local bare repositories,
-npm runs offline with an isolated cache and without its update check.
+Run every check from the `toolkit/` directory. They need Bun 1.3.3 or later and
+Git, and no network: remotes in the tests are local bare repositories, and the
+`bunx` run uses an isolated cache and an unreachable registry address.
 
 ```text
-npm test
-npm pack --dry-run
-npm run release:pack -- --pack-destination /path/outside/the/repository
+bun test --timeout 60000
 ```
 
-`npm test` runs `node --test`. The suites under `test/` cover:
+The suites under `test/` cover:
 
 - `generate.test.mjs`: generated skills and roles for all three hosts against
   `test/fixtures/baseline-manifest.json`, the SHA-256 of every file the former
@@ -103,31 +101,23 @@ npm run release:pack -- --pack-destination /path/outside/the/repository
   progress header (AC-13, AC-14). A rerun on an installation without `model`
   lines updates every unmodified Claude Code role to its mapped model, and a
   locally edited role stops it with a conflict.
-- `compat.test.mjs`: targets set up by the 1.0.0 installer, extracted from the
-  branch `main` with `git archive` into a temporary directory, update without
-  migration and keep `workspace.json` and `local.json`; every 1.0.0 flag is
-  accepted (AC-21). It needs the local branch `main`.
+- `compat.test.mjs`: targets set up by the 1.5.0 installer, extracted from the
+  tag `v1.5.0` with `git archive` into a temporary directory, update without
+  migration and keep `workspace.json` and `local.json`; every 1.5.0 flag is
+  accepted. It needs the local tag `v1.5.0` and fails without it.
 - `ui.test.mjs`: the prompt layer on a virtual terminal (arrow keys, shortcut
   keys, multi-select with Space, text input, Ctrl+C restoring raw mode and the
   cursor, `NO_COLOR`), boxes clamped to the terminal width without losing
   characters, spinner cancellation and terminated child processes, the plain
   fallback without a TTY, and pseudo-terminal tests of the CLI (AC-19, AC-20 in
   part).
-- `pack.test.mjs`: package identity (`private`, `UNLICENSED`, Node `>=22`, no
-  dependencies) and `npm pack --dry-run` equal to the `files` allow-list.
-- `npx-setup.test.mjs`: `npx --yes --offline ./agentic-toolkit-<version>.tgz`
-  setup in a fresh Git repository writes `managed.json` with `toolkit_version`;
-  from a missing path in workspace mode with flags only, it previews stage 1
-  without writes, then creates the Workspace Root, the Primary Repository with
-  its first commit and `INDEX.md`, with plain output and no ANSI codes (AC-22).
-- `release-pack.test.mjs`: `npm run release:pack` writes the tarball and a
-  matching `sha256sum` line only to the given destination.
-
-`release:pack` builds `agentic-toolkit-<version>.tgz` and
-`agentic-toolkit-<version>.tgz.sha256`; verify with `sha256sum -c`. It never
-publishes, uploads or sends anything. A customer release is a separate gate:
-the exact version or hash, included material and recipients need explicit
-approval.
+- `package.test.mjs`: package identity (`private`, `Apache-2.0`, Bun `>=1.3.3`,
+  the `test` script and no dependencies).
+- `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
+  Git repository writes `managed.json` with `toolkit_version`; from a missing
+  path in workspace mode with flags only, it previews stage 1 without writes,
+  then creates the Workspace Root, the Primary Repository with its first commit
+  and `INDEX.md`, with plain output and no ANSI codes (AC-22).
 
 Release 1.3.0 changes behavior that earlier checks pinned: the default primary
 role, the setup transcript wording, the `--workspace-repo` default role, the
@@ -148,7 +138,7 @@ terminated. The sync test also sees a repository line before the sync ends. It r
 util-linux `script` is missing. It checks behavior, not the look in a real
 terminal emulator. Interactive flows beyond it are covered by the virtual
 terminal and by piped plain-text runs. Still manual: a full interactive run
-from the tarball against a missing path in a real terminal, and a join run on
+with `bunx` against a missing path in a real terminal, and a join run on
 a second folder.
 
 These checks establish file formats, local CLI behavior and the delivery path on

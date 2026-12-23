@@ -139,10 +139,10 @@ agent to read it in each worktree before the first edit and to run the plan's
 
 | Environment | Status |
 | --- | --- |
-| Linux, Node.js 22, npm 10, Git | Tested by `npm test` (automated) |
+| Linux, Bun 1.3.3, Git | Tested by `bun test --timeout 60000` (automated) |
 | Windows | Untested; home location uses the OS home directory (`%USERPROFILE%`), bootstrap commands run through the shell so `.cmd` shims such as `npm` resolve |
 | macOS | Untested |
-| Node.js versions other than 22 | Untested; `engines.node` requires 22 or later |
+| Other Bun versions | Untested; `engines.bun` requires 1.3.3 or later |
 
 ## Shared Agent Instructions
 

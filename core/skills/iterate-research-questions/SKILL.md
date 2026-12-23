@@ -10,7 +10,7 @@ You are iterating on an existing research questions document based on user feedb
 ## Task Sync Check
 
 Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the

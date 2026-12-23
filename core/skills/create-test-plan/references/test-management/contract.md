@@ -117,6 +117,6 @@ The config holds no credentials, personal access data, local paths or other
 machine-specific values. A value the system does not need is `null`.
 
 The toolkit checks the config against this table: a join, a rerun of the
-setup, and `node .agentic-toolkit/bin/workspace.mjs status` report a missing
+setup, and `bun .agentic-toolkit/bin/workspace.mjs status` report a missing
 key, an unknown key, a `deployment` other than `cloud` or `data-center`, or a
 `confirmed_on` that is not a `YYYY-MM-DD` date.

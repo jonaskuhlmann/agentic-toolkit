@@ -130,9 +130,8 @@ For related repositories:
 
 The first response after project inspection must show the complete proposed
 `.agentic-toolkit/local.json` as a fenced `json` block (private review only). Show
-the complete no-write CLI preview (command in Step 4; ask for the toolkit
-package file path if unknown) and all affected shared/generated files, without putting
-personal settings in the shared record. For existing files, show exact diffs and
+the complete no-write CLI preview (command in Step 4) and all affected
+shared/generated files, without putting personal settings in the shared record. For existing files, show exact diffs and
 before/after fingerprints, including local preferences and `.gitignore`. End with
 one short line:
 
@@ -219,14 +218,11 @@ the target, branch, status, current bytes/fingerprints, ignore state, and select
 operation. Changed inputs invalidate approval: refresh the preview and ask again.
 
 Use the existing external CLI; do not hand-edit management records or ask the
-user to edit JSON by hand. Ask for the directory that holds the toolkit package
-file if unknown; do not copy its engine into the target. Run `npx` from that
-directory with the relative `./` file name, because `npx` treats an absolute
-`.tgz` path as a command. An illustrative no-write preview is:
+user to edit JSON by hand. Do not copy its engine into the target. Run it with
+`bunx` from its GitHub repository. An illustrative no-write preview is:
 
 ```text
-cd /path/to/package-directory
-npx --yes ./agentic-toolkit-<version>.tgz /selected/repo --operation setup --host copilot-vscode --worktree-location repo --non-interactive
+bunx github:jonaskuhlmann/agentic-toolkit /selected/repo --operation setup --host copilot-vscode --worktree-location repo --non-interactive
 ```
 
 The preview exits without writes unless authorized; approval-required exit status

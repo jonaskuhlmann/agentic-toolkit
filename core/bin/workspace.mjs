@@ -2,7 +2,7 @@
 // Keep a team workspace in sync, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/workspace.mjs. Self-contained: Node standard library only.
 //
-// usage: node .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
+// usage: bun .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
 //
 // The repositories are listed in the shared, committed .agentic-toolkit/workspace.json;
 // being listed there is the authorization to clone. The personal workspace root is

@@ -26,13 +26,11 @@ Host conversion means generating or updating this toolkit's managed skills and
 agent files. Do not treat either operation as permission for the other.
 
 The toolkit package stays outside the target repository. To maintain generated
-files, run the `agentic-toolkit` CLI from the directory that holds its delivered
-package file, with the relative `./` file name (`npx` treats an absolute `.tgz`
-path as a command):
+files, run the `agentic-toolkit` CLI straight from its GitHub repository (add
+`#<tag>` to pin a release):
 
 ```text
-cd /path/to/package-directory
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/project --operation setup
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/project --operation setup
 ```
 
 The CLI records the host and the worktree location (`repo`, `home`, `custom`
@@ -63,7 +61,7 @@ when the target lies in `<workspace>/repos/`; otherwise setup asks for it. Setup
 never moves the target repository.
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace/repos/product-a \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace/repos/product-a \
   --operation setup --worktree-location workspace \
   --workspace-repo producer-x=https://git.example/producer-x.git#main:reference
 ```
@@ -81,7 +79,7 @@ use the user's own Git credentials and are the only remote access of the toolkit
 Being listed in `workspace.json` authorizes cloning. Agents never edit that file
 or write into `refs/`. To add a repository later, the user reruns setup with
 `--workspace-repo`, or extends the list in a reviewed, committed change; the next
-`node .agentic-toolkit/bin/workspace.mjs sync` or task start clones it. Removing
+`bun .agentic-toolkit/bin/workspace.mjs sync` or task start clones it. Removing
 an entry leaves its clone in place.
 
 ## Propose Project-Rule Changes

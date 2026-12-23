@@ -242,7 +242,7 @@ describe("task binding (single repository)", () => {
     install("repo");
     const result = script("plain-task");
     assert.equal(result.status, 0, result.stderr + result.stdout);
-    assert.match(result.stdout, /binding not recorded: tasks\/plain-task\/status\.json does not exist in the new worktree; create it with: node \.agentic-toolkit\/bin\/task\.mjs status plain-task --init/);
+    assert.match(result.stdout, /binding not recorded: tasks\/plain-task\/status\.json does not exist in the new worktree; create it with: bun \.agentic-toolkit\/bin\/task\.mjs status plain-task --init/);
     assert.equal(existsSync(join(root, ".claude/worktrees/plain-task/tasks/plain-task/status.json")), false);
   });
 

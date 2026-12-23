@@ -10,7 +10,7 @@ You are guiding a business analyst (BA) through an acceptance run: the BA execut
 ## Task Sync Check
 
 Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
@@ -99,7 +99,7 @@ Then create the run:
 - **Preview**: show the target (system, project), the cases with their keys and titles, tester and environment, for a retest the retested run and the bugs to link, and what will be written: one Test Execution for these cases now, the links of the fixed bugs to it, each step result and evidence file right after you record it, and a bug only after the BA confirmed its proposal. Ask the BA to confirm. Write nothing to the system and create no file without that confirmation.
 - **Run record**: write `tasks/<task-slug>/NN-test-run-<run ID>.md` (next zero-padded `NN-` index in the task dir) from the template. Fill the frontmatter (`type: test-run`, `plan` is the plan's file name, `retest_of` is the retested run ID or `none`), one `## Cases` line per case with the key and the recorded `fp`, an empty results table (header rows only), `none` under `## Bugs` and `## Gaps`, and `Status: in progress.` under `## Summary`.
 - **Task state**: When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-  `node .agentic-toolkit/bin/task.mjs status <task-slug> --state acceptance` from the
+  `bun .agentic-toolkit/bin/task.mjs status <task-slug> --state acceptance` from the
   working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
   appends the history entry, and never moves a task back. Report its output; if it
   fails, report the failure and do not edit `status.json` by hand. Pass

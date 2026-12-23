@@ -121,7 +121,7 @@ default `INDEX.md`). Setup lists the repositories in the
 shared, committed `.agentic-toolkit/workspace.json`; being listed there authorizes
 cloning. Agents never edit `workspace.json` or write into `refs/`. To add a
 repository, the user extends that list (or reruns setup with `--workspace-repo`);
-the next `node .agentic-toolkit/bin/workspace.mjs sync` or task start clones it.
+the next `bun .agentic-toolkit/bin/workspace.mjs sync` or task start clones it.
 
 If the script exists, inspect its branch, path, source-ref, copy, and setup
 conventions as evidence. Propose only compatible location and bootstrap values;
@@ -148,7 +148,7 @@ without stashing or overwriting local changes. Preview with the dry run, which
 changes nothing:
 
 ```text
-node .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>] --dry-run
+bun .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>] --dry-run
 ```
 
 Show repository, location, resulting path, branch action (reuse an existing
@@ -160,7 +160,7 @@ switch branches.
 With explicit authorization, run the same command without `--dry-run`:
 
 ```text
-node .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>]
+bun .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>]
 ```
 
 The script stops without changes when the path exists. It reuses an existing
@@ -186,7 +186,7 @@ existing clones. A dirty clone, another branch or a diverged clone stops the sta
 before any branch or worktree is created. After creating the worktree it writes
 `tasks/<task-slug>/refs.lock` with the commit of every reference repository and
 its path relative to the worktree root; an existing lock stays unchanged.
-`--no-sync` skips sync and lock. `node .agentic-toolkit/bin/workspace.mjs status`
+`--no-sync` skips sync and lock. `bun .agentic-toolkit/bin/workspace.mjs status`
 shows each clone's path, branch and commit. The `--list-stale` option of the
 worktree script prints `git worktree remove` commands for worktrees whose branch
 is merged into the default branch; it removes nothing, and no listed command runs

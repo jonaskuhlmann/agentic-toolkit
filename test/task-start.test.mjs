@@ -339,7 +339,7 @@ describe("task.mjs start: installed script", () => {
     writeFileSync(planPath(), PLAN.replace("Repositories: product-a, service-b", "Repositories: product-a, web-c"));
     const unbound = task("start", SLUG, "--print");
     assert.equal(unbound.status, 2);
-    assert.match(unbound.stderr, /^task: phase 2 of .* names web-c, not bound to the task; create the worktree first: node \.agentic-toolkit\/bin\/worktree\.mjs order-export --repo web-c$/m);
+    assert.match(unbound.stderr, /^task: phase 2 of .* names web-c, not bound to the task; create the worktree first: bun \.agentic-toolkit\/bin\/worktree\.mjs order-export --repo web-c$/m);
 
     mkdirSync(join(docs, "tasks", "unplanned"));
     assert.equal(task("status", "unplanned", "--init").status, 0);

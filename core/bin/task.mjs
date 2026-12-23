@@ -3,12 +3,12 @@
 // .agentic-toolkit/bin/task.mjs. Self-contained: Node standard library only (the
 // check reuses the settings inspection of the sibling workspace.mjs when installed).
 //
-// usage: node .agentic-toolkit/bin/task.mjs status <slug>
-//        node .agentic-toolkit/bin/task.mjs status <slug> --init [--responsible <name>] [--assignees <a,b>]
-//        node .agentic-toolkit/bin/task.mjs status <slug> [--state <state>] [--responsible <name>] [--assignees <a,b>]
-//        node .agentic-toolkit/bin/task.mjs bind <slug> [<repository>] [--branch <branch>] [--rebind]
-//        node .agentic-toolkit/bin/task.mjs check <slug> [--fix]
-//        node .agentic-toolkit/bin/task.mjs start <slug> [--phase <n>] [--print]
+// usage: bun .agentic-toolkit/bin/task.mjs status <slug>
+//        bun .agentic-toolkit/bin/task.mjs status <slug> --init [--responsible <name>] [--assignees <a,b>]
+//        bun .agentic-toolkit/bin/task.mjs status <slug> [--state <state>] [--responsible <name>] [--assignees <a,b>]
+//        bun .agentic-toolkit/bin/task.mjs bind <slug> [<repository>] [--branch <branch>] [--rebind]
+//        bun .agentic-toolkit/bin/task.mjs check <slug> [--fix]
+//        bun .agentic-toolkit/bin/task.mjs start <slug> [--phase <n>] [--print]
 //
 // The status lives in tasks/<slug>/status.json of the working tree the script is run
 // from (the documentation repository's main checkout, or the task worktree of a
@@ -714,7 +714,7 @@ function checkTaskWorktree(main, context, slug, branch, responsible, add, shown)
   }
   const text = `no worktree on branch ${branch}${expected ? ` at ${shown(expected)}` : ""}  (binding: ${branch})`;
   if (!expected || entryExists(expected)) {
-    add("block", "worktree", text, { notes: [expected ? "move the folder away by hand; the check never deletes or overwrites it" : "the worktree location cannot be resolved; recreate it with: node .agentic-toolkit/bin/worktree.mjs " + slug] });
+    add("block", "worktree", text, { notes: [expected ? "move the folder away by hand; the check never deletes or overwrites it" : "the worktree location cannot be resolved; recreate it with: bun .agentic-toolkit/bin/worktree.mjs " + slug] });
     return;
   }
   add("block", "worktree", text, missingWorktreeFix(main, expected, branch, null, responsible, shown));
@@ -730,7 +730,7 @@ function checkRepository(context, slug, name, branch, responsible, add, shown) {
   const mainPath = entry.path;
   const worktree = join(context.workspaceRoot, "worktrees", name, slug);
   if (!worktreeOf(mainPath, mainPath)) {
-    add("block", name, `main checkout missing at ${shown(mainPath)}; run node .agentic-toolkit/bin/workspace.mjs sync`);
+    add("block", name, `main checkout missing at ${shown(mainPath)}; run bun .agentic-toolkit/bin/workspace.mjs sync`);
     return;
   }
   const mainBranch = currentBranch(mainPath);
@@ -1178,7 +1178,7 @@ export async function prepareStart(cwd, slug, { phase: number } = {}) {
   if (unbound.length) {
     throw new TaskError(
       `${where} names ${unbound.join(", ")}, not bound to the task; create the worktree first: ` +
-      unbound.map((name) => `node .agentic-toolkit/bin/worktree.mjs ${slug} --repo ${name}`).join("; "),
+      unbound.map((name) => `bun .agentic-toolkit/bin/worktree.mjs ${slug} --repo ${name}`).join("; "),
     );
   }
   const worktrees = chosen.repositories.map((repository) => ({ repository, path: join(context.workspaceRoot, "worktrees", repository, slug) }));

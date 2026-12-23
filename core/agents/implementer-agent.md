@@ -24,7 +24,7 @@ If no plan path provided, ask for one.
 
 ## Documentation Repo Worktrees
 
-Applies when `node .agentic-toolkit/bin/workspace.mjs status` lists this
+Applies when `bun .agentic-toolkit/bin/workspace.mjs status` lists this
 checkout as `documentation`. Otherwise this section does not apply and the
 skill works as described elsewhere.
 

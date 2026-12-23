@@ -80,19 +80,19 @@ folder, as the location for `tasks/`. In a Documentation Repo only the task
 directory must be free; `worktree.mjs` checks code branch names later.
 
 This checkout is the Documentation Repo when
-`node .agentic-toolkit/bin/workspace.mjs status` prints a line starting with
+`bun .agentic-toolkit/bin/workspace.mjs status` prints a line starting with
 `documentation <name> (this repository)`. There, capture directly in
 `tasks/<task-slug>/` on its listed branch (usually `main`) without asking about a
 starting point. Create no task branch and no worktree for the documentation
 repository, and do not run `worktree.mjs` during capture. Code worktrees come
-later with `node .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`;
+later with `bun .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`;
 name that only as a next step in the handoff. Never capture a task in a code
 worktree.
 
 Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.mjs` is
 installed, an authorized task start creates the task branch together with its
 own worktree, so the current checkout keeps its branch. Preview with
-`node .agentic-toolkit/bin/worktree.mjs <task-slug> --from <default-branch> --dry-run`,
+`bun .agentic-toolkit/bin/worktree.mjs <task-slug> --from <default-branch> --dry-run`,
 show the result, and run the same command without `--dry-run` only after the user
 authorizes this start. For the `workspace` location the script first syncs the
 workspace repositories (clones missing ones, fast-forwards the others) and stops
@@ -124,7 +124,7 @@ other sources were provided. Task files belong to the active working tree root,
 including when that root is an explicitly selected Git worktree.
 
 When `.agentic-toolkit/bin/task.mjs` is installed, create the task status after
-writing the capture: run `node .agentic-toolkit/bin/task.mjs status <task-slug> --init`
+writing the capture: run `bun .agentic-toolkit/bin/task.mjs status <task-slug> --init`
 from the same working-tree root. It writes `tasks/<task-slug>/status.json` with
 state `captured` and the Git user name as responsible person and assignee. Pass
 `--responsible` or `--assignees` only on explicit user request. Report its

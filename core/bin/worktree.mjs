@@ -2,8 +2,8 @@
 // Create a ready Git worktree for a task, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/worktree.mjs. Self-contained: Node standard library only.
 //
-// usage: node .agentic-toolkit/bin/worktree.mjs <slug> [--repo <name>] [--from <ref>] [--dry-run] [--no-sync]
-//        node .agentic-toolkit/bin/worktree.mjs --list-stale
+// usage: bun .agentic-toolkit/bin/worktree.mjs <slug> [--repo <name>] [--from <ref>] [--dry-run] [--no-sync]
+//        bun .agentic-toolkit/bin/worktree.mjs --list-stale
 //
 // Reads the personal location from .agentic-toolkit/local.json, the team host and the
 // task branch prefix from .agentic-toolkit/project.json (host else local.json, as in
@@ -214,7 +214,7 @@ function codeRepository(workspace, name) {
   if (entry.role !== "own") throw new WorktreeError(`--repo ${name}: a ${entry.role} repository gets no task worktree (${choices})`);
   const top = entryExists(entry.path) ? git(entry.path, "rev-parse", "--show-toplevel") : null;
   if (!top || top.status !== 0 || realpathSync(top.stdout) !== realpathSync(entry.path)) {
-    throw new WorktreeError(`--repo ${name}: no clone at ${entry.path}; run node .agentic-toolkit/bin/workspace.mjs sync`);
+    throw new WorktreeError(`--repo ${name}: no clone at ${entry.path}; run bun .agentic-toolkit/bin/workspace.mjs sync`);
   }
   return { name, root: realpathSync(entry.path) };
 }
@@ -435,7 +435,7 @@ function describe(planned, out) {
     if (planned.singleBinding?.recorded) {
       out(`binding: tasks/${planned.slug}/status.json gets binding.branch ${planned.branch} in the new worktree and, when present, in the main checkout\n`);
     } else if (planned.singleBinding) {
-      out(`binding: not recorded, tasks/${planned.slug}/status.json is not on ${planned.from}; create it with: node .agentic-toolkit/bin/task.mjs status ${planned.slug} --init\n`);
+      out(`binding: not recorded, tasks/${planned.slug}/status.json is not on ${planned.from}; create it with: bun .agentic-toolkit/bin/task.mjs status ${planned.slug} --init\n`);
     }
   }
   for (const relative of planned.copy) out(`copy when missing: ${relative}\n`);
@@ -491,8 +491,8 @@ function workspaceCall(planned, action) {
  * (the worktree stays); a missing status.json only prints the next step.
  */
 function recordSingleBinding(planned, top, taskDirectory, out) {
-  const init = `node .agentic-toolkit/bin/task.mjs status ${planned.slug} --init`;
-  const bindCommand = `node .agentic-toolkit/bin/task.mjs bind ${planned.slug} --branch ${planned.branch}`;
+  const init = `bun .agentic-toolkit/bin/task.mjs status ${planned.slug} --init`;
+  const bindCommand = `bun .agentic-toolkit/bin/task.mjs bind ${planned.slug} --branch ${planned.branch}`;
   if (!existsSync(join(taskDirectory, "status.json"))) {
     out(`binding not recorded: tasks/${planned.slug}/status.json does not exist in the new worktree; create it with: ${init}, then: ${bindCommand}\n`);
     return true;
@@ -558,7 +558,7 @@ export function execute(planned, { out = (text) => process.stdout.write(text), s
     } catch (error) {
       if (!(error instanceof WorktreeError)) throw error;
       out(`binding not recorded: ${error.message}\nWorktree created; record the binding with: ` +
-        `node .agentic-toolkit/bin/task.mjs bind ${planned.slug} ${planned.repository} --branch ${planned.branch}\n`);
+        `bun .agentic-toolkit/bin/task.mjs bind ${planned.slug} ${planned.repository} --branch ${planned.branch}\n`);
       return 1;
     }
   } else {
@@ -576,7 +576,7 @@ export function execute(planned, { out = (text) => process.stdout.write(text), s
       workspaceCall(planned, (workspace, context) => workspace.lock(context, taskDirectory, { out }));
     } catch (error) {
       if (!(error instanceof WorktreeError)) throw error;
-      out(`refs.lock not written: ${error.message}\nWorktree created; pin the references with: node .agentic-toolkit/bin/workspace.mjs lock tasks/${planned.slug}\n`);
+      out(`refs.lock not written: ${error.message}\nWorktree created; pin the references with: bun .agentic-toolkit/bin/workspace.mjs lock tasks/${planned.slug}\n`);
       return 1;
     }
   }
