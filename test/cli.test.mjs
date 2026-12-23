@@ -11,7 +11,8 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { CliError, parseCliArgs, run } from "../bin/agentic-toolkit.ts";
-import { applyWrite, sha256 } from "../lib/managed-state.ts";
+import { sha256 } from "../lib/state/record.ts";
+import { applyWrite } from "../lib/state/writes.ts";
 import { collectOutputs, loadProfile } from "../lib/profiles.ts";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));

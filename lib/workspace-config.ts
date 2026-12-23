@@ -21,7 +21,9 @@ import {
   validateWorkspace,
 } from "../core/bin/workspace.ts";
 import { git, remoteHead } from "./git.ts";
-import { InvalidRecord, STATE_DIR, parseJsonStrict } from "./managed-state.ts";
+import { InvalidRecord } from "./state/errors.ts";
+import { STATE_DIR } from "./state/paths.ts";
+import { parseJsonStrict } from "./state/strict-json.ts";
 import { TOOLKIT_ROOT, expandHome, resolveLoose } from "./profiles.ts";
 import { scriptOutputs } from "./script-files.ts";
 

@@ -6,26 +6,12 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
 import { buildInstallPlan } from "../lib/install-plan.ts";
-import {
-  ApprovalRequired,
-  InvalidRecord,
-  ManagedConflict,
-  RECORD_PATH,
-  TOOLKIT_VERSION,
-  UnsafePath,
-  applyDeletion,
-  applyWrite,
-  approval,
-  classifyDeletion,
-  classifyWrite,
-  deletionApproval,
-  loadLocalPreferences,
-  loadRecord,
-  resolveDestination,
-  saveRecord,
-  serializeRecord,
-  sha256,
-} from "../lib/managed-state.ts";
+import { approval, deletionApproval } from "../lib/state/approvals.ts";
+import { ApprovalRequired, InvalidRecord, ManagedConflict, UnsafePath } from "../lib/state/errors.ts";
+import { RECORD_PATH, resolveDestination } from "../lib/state/paths.ts";
+import { loadLocalPreferences } from "../lib/state/preferences.ts";
+import { TOOLKIT_VERSION, loadRecord, saveRecord, serializeRecord, sha256 } from "../lib/state/record.ts";
+import { applyDeletion, applyWrite, classifyDeletion, classifyWrite } from "../lib/state/writes.ts";
 import { loadProfile } from "../lib/profiles.ts";
 
 const DESTINATION = ".github/skills/create-task/SKILL.md";

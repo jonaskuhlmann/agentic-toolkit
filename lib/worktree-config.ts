@@ -6,7 +6,10 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 import { isTracked } from "./git.ts";
-import { InvalidRecord, STATE_DIR, WORKTREE_LOCATIONS, parseJsonStrict } from "./managed-state.ts";
+import { InvalidRecord } from "./state/errors.ts";
+import { STATE_DIR } from "./state/paths.ts";
+import { WORKTREE_LOCATIONS } from "./state/preferences.ts";
+import { parseJsonStrict } from "./state/strict-json.ts";
 import { scriptOutputs } from "./script-files.ts";
 
 export const WORKTREE_SKILL = "setup-worktree";

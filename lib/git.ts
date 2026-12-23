@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 
-import { ManagedStateError } from "./managed-state.ts";
+import { ManagedStateError } from "./state/errors.ts";
 import { runProcess } from "./process.ts";
 import { expandHome, resolveLoose } from "./profiles.ts";
 

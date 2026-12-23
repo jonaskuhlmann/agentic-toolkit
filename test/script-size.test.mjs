@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const LIMIT = 500;
 /** To be split with the installer; then this list is empty. */
-const EXCEPTIONS = ["bin/agentic-toolkit.ts", "lib/managed-state.ts"];
+const EXCEPTIONS = ["bin/agentic-toolkit.ts"];
 
 const lineCount = (path) => readFileSync(join(TOOLKIT, path), "utf8").replace(/\n$/, "").split("\n").length;
 

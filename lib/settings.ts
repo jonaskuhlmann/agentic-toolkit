@@ -14,7 +14,9 @@ import {
   settingsFindings,
   validateTestManagement,
 } from "../core/bin/workspace.ts";
-import { RECORD_PATH, TOOLKIT_VERSION, parseJsonStrict } from "./managed-state.ts";
+import { RECORD_PATH } from "./state/paths.ts";
+import { TOOLKIT_VERSION } from "./state/record.ts";
+import { parseJsonStrict } from "./state/strict-json.ts";
 import { PROJECT_CONFIG_PATH, validateProject } from "./project-config.ts";
 import { WORKSPACE_CONFIG_PATH, validateRepositories } from "./workspace-config.ts";
 import { WORKTREE_CONFIG_PATH, WORKTREE_REPOS_PATTERN, validateBootstrap } from "./worktree-config.ts";

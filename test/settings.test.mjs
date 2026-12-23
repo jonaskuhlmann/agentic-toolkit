@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { TOOLKIT_VERSION } from "../lib/managed-state.ts";
+import { TOOLKIT_VERSION } from "../lib/state/record.ts";
 import {
   SETTINGS,
   TEST_MANAGEMENT_PATH,

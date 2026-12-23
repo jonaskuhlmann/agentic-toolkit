@@ -6,7 +6,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { gitRootOf, isRepositoryRoot } from "./git.ts";
-import { RECORD_PATH } from "./managed-state.ts";
+import { RECORD_PATH } from "./state/paths.ts";
 import { expandHome, resolveLoose } from "./profiles.ts";
 import { ROLE_DIRS } from "../core/bin/workspace.ts";
 import { WORKSPACE_CONFIG_PATH, defaultRoot } from "./workspace-config.ts";

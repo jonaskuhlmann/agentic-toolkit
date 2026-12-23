@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { HOST_DIRS } from "../core/bin/worktree.ts";
-import { InvalidRecord, loadLocalPreferences, sha256 } from "../lib/managed-state.ts";
+import { InvalidRecord } from "../lib/state/errors.ts";
+import { loadLocalPreferences } from "../lib/state/preferences.ts";
+import { sha256 } from "../lib/state/record.ts";
 import { loadProfile } from "../lib/profiles.ts";
 import {
   detectBootstrap,

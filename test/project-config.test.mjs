@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { InvalidRecord } from "../lib/managed-state.ts";
+import { InvalidRecord } from "../lib/state/errors.ts";
 import {
   PROJECT_CONFIG_PATH,
   projectFor,

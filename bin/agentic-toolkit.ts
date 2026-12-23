@@ -15,24 +15,13 @@ import { buildInstallPlan } from "../lib/install-plan.ts";
 import { JoinError, describeJoin, joinedWorkspace, listedPrimaryName } from "../lib/join.ts";
 import { renderNextSteps } from "../lib/next-steps.ts";
 import { ACTION_STEPS, RerunError, chooseAction, convertible, describeRemoval, installedWorkspace, prepareAction, removeRepositories, settingsHeader } from "../lib/rerun.ts";
-import {
-  LOCAL_PATH,
-  ManagedConflict,
-  ManagedStateError,
-  RECORD_PATH,
-  applyDeletion,
-  applyWrite as applyManagedWrite,
-  approval,
-  loadLocalPreferences,
-  loadRecord,
-  parseApprovals,
-  parseDeletionApprovals,
-  resolveDestination,
-  saveRecord,
-  serializePreferences,
-  sha256,
-  writeBytes,
-} from "../lib/managed-state.ts";
+import { approval, parseApprovals, parseDeletionApprovals } from "../lib/state/approvals.ts";
+import { ManagedConflict, ManagedStateError } from "../lib/state/errors.ts";
+import { LOCAL_PATH, RECORD_PATH, resolveDestination } from "../lib/state/paths.ts";
+import { loadLocalPreferences, serializePreferences } from "../lib/state/preferences.ts";
+import { loadRecord, saveRecord, sha256 } from "../lib/state/record.ts";
+import { writeBytes } from "../lib/state/write-bytes.ts";
+import { applyDeletion, applyWrite as applyManagedWrite } from "../lib/state/writes.ts";
 import { previewWrite, summarizeNewFiles } from "../lib/preview.ts";
 import { runProcess } from "../lib/process.ts";
 import { PROJECT_CONFIG_PATH, projectFor, projectOutputs, readProject } from "../lib/project-config.ts";

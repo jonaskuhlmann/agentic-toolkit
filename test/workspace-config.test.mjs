@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
 import { findSelf, isoWithOffset, validBranch, validIndexFile, validUrl } from "../core/bin/workspace.ts";
-import { InvalidRecord, loadLocalPreferences } from "../lib/managed-state.ts";
+import { InvalidRecord } from "../lib/state/errors.ts";
+import { loadLocalPreferences } from "../lib/state/preferences.ts";
 import { resolveLocation } from "../lib/worktree-config.ts";
 import {
   defaultBranch,

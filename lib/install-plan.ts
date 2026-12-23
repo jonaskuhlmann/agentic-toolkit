@@ -2,18 +2,11 @@
 // Planning only reads the target; nothing is written until the caller applies the plan.
 import { existsSync, readFileSync } from "node:fs";
 
-import {
-  ApprovalRequired,
-  RECORD_PATH,
-  STATE_PROFILE_ID,
-  classifyDeletion,
-  classifyWrite,
-  deletionApproval,
-  loadRecord,
-  resolveDestination,
-  serializeRecord,
-  sha256,
-} from "./managed-state.ts";
+import { deletionApproval } from "./state/approvals.ts";
+import { ApprovalRequired } from "./state/errors.ts";
+import { RECORD_PATH, resolveDestination } from "./state/paths.ts";
+import { STATE_PROFILE_ID, loadRecord, serializeRecord, sha256 } from "./state/record.ts";
+import { classifyDeletion, classifyWrite } from "./state/writes.ts";
 import { collectOutputs } from "./profiles.ts";
 
 function readCurrent(root, destination) {

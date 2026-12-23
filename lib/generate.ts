@@ -3,7 +3,11 @@
 // nothing is applied to or managed in the target.
 import { existsSync, readFileSync } from "node:fs";
 
-import { ApprovalRequired, ManagedStateError, applyWrite, parseApprovals, resolveDestination, sha256 } from "./managed-state.ts";
+import { parseApprovals } from "./state/approvals.ts";
+import { ApprovalRequired, ManagedStateError } from "./state/errors.ts";
+import { resolveDestination } from "./state/paths.ts";
+import { sha256 } from "./state/record.ts";
+import { applyWrite } from "./state/writes.ts";
 import { previewWrite } from "./preview.ts";
 import { TOOLKIT_ROOT, collectOutputs, expandHome, isWithin, resolveLoose } from "./profiles.ts";
 
