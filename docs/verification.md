@@ -1,11 +1,19 @@
 # Verification
 
 Run every check from the `toolkit/` directory. They need Bun 1.3.3 or later and
-Git, and no network: remotes in the tests are local bare repositories, and the
+Git, and the tests need no network: remotes in the tests are local bare repositories, and the
 `bunx` run uses an isolated cache and an unreachable registry address.
 
 ```text
 bun test --timeout 60000
+```
+
+The typecheck runs `tsc` in strict mode over `core/bin`, in CI on every pull
+request. Its dependencies are pinned in `typecheck/`, apart from the package, so
+installing them needs the registry once.
+
+```text
+cd typecheck && bun install --frozen-lockfile && bun run check
 ```
 
 The suites under `test/` cover:
@@ -113,6 +121,8 @@ The suites under `test/` cover:
   part).
 - `package.test.mjs`: package identity (`private`, `Apache-2.0`, Bun `>=1.3.3`,
   the `test` script and no dependencies).
+- `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
+  than 500 lines, except `bin/agentic-toolkit.mjs` and `lib/managed-state.mjs`.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
   Git repository writes `managed.json` with `toolkit_version`; from a missing
   path in workspace mode with flags only, it previews stage 1 without writes,

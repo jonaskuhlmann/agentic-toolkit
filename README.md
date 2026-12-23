@@ -280,6 +280,11 @@ none. In addition:
 | `team/README.md` | team-owned, commit it | free team area, created once in a [Documentation Repo](#documentation-repo); not recorded in `managed.json` |
 | `CLAUDE.md` (Claude Code) or `AGENTS.md` (Copilot in VS Code, Codex CLI) | team-owned, commit it | orientation file of the setup host, created once in a [Documentation Repo](#documentation-repo), or appended to an existing one after an optional approval; not recorded in `managed.json` |
 
+Each script in `.agentic-toolkit/bin/` is an entry file with a folder of modules
+beside it (`task/`, `workspace/`, `worktree/`); `shared/` holds the modules they
+have in common and is installed with `task.ts`. Commit these folders with the
+scripts.
+
 Setup adds `.agentic-toolkit/local.json` to `.gitignore` (shown as a diff for
 approval) and checks with `git check-ignore` that it is ignored before writing
 it. The shared record holds no personal paths, except the local path of a
@@ -1041,7 +1046,7 @@ terminals, Windows consoles and macOS is untested.
 
 ## Release Notes
 
-### Unreleased (2.0.0)
+### 2.0.0
 
 Breaking changes:
 
@@ -1050,6 +1055,12 @@ Breaking changes:
   starts with `bunx` instead of `npx`.
 - **No tarball.** The package is installed only from its GitHub repository;
   the packaging script, the tarball and its checksum are gone.
+- **Scripts are TypeScript.** `.agentic-toolkit/bin/` now holds `task.ts`,
+  `workspace.ts` and `worktree.ts` with one folder of modules each and `shared/`.
+  Setup proposes deleting the three `.mjs` files.
+- **Update your own files.** Setup never changes `CLAUDE.md`, `AGENTS.md` or your
+  own skills. Replace `node .agentic-toolkit/bin/<script>.mjs` there with
+  `bun .agentic-toolkit/bin/<script>.ts`.
 
 ### 1.5.0
 
@@ -1136,6 +1147,13 @@ bun test --timeout 60000
 It runs the `node:test` suites with Bun. Releasing to a customer is a separate,
 explicitly approved step. Checks and their limits are listed in
 `docs/verification.md`.
+
+`cd typecheck && bun install --frozen-lockfile && bun run check` typechecks
+`core/bin` in strict mode, as CI does on every pull request. In `core/bin`,
+`task.ts`, `workspace.ts` and `worktree.ts` are the entry files, each with its
+modules in the folder of the same name, and `shared/` imports from none of
+those folders. No script in `bin/`, `lib/` or `core/bin/` may have more than 500
+lines, except `bin/agentic-toolkit.mjs` and `lib/managed-state.mjs`.
 
 To release for installs from GitHub, set `version` in `package.json`, commit,
 and push a matching tag (`git tag v<version> && git push origin v<version>`).
