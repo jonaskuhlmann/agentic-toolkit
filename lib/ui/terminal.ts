@@ -14,6 +14,8 @@ const CLEAR_DOWN = "\x1b[J";
 export class CancelledError extends Error {
   /** Descriptions of the setup steps executed before the cancellation, when a step records them. */
   declare completed?: string[];
+  /** What a setup or sync had already done when the cancellation came, named in the message. */
+  declare done?: string[];
 }
 
 export type Input = NodeJS.ReadStream;

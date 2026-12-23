@@ -2,9 +2,11 @@
 // agentic-toolkit command-line entry point (replaces the removed Python CLI).
 // setup manages generated files in a target Git working tree; generate writes
 // ordinary files into a separate output directory.
+import { errorMessage } from "../core/bin/shared/errors.ts";
 import { JoinError } from "../lib/join.ts";
 import { ProfileError } from "../lib/profiles.ts";
 import { parseCliArgs } from "../lib/setup/args.ts";
+import type { CliArgs } from "../lib/setup/args.ts";
 import { CliError } from "../lib/setup/errors.ts";
 import { run } from "../lib/setup/run.ts";
 import { ManagedStateError } from "../lib/state/errors.ts";
@@ -50,12 +52,17 @@ settings. Flags select the update without the menu; --workspace-repo adds and
 digits, '.', '_' or '-', ending in .md, not starting with '.', not index.md or README.md.
 `;
 
-export async function main(argv = process.argv.slice(2)) {
-  let args;
+/** A thrown value with a truthy code property, such as a Node system error. */
+function hasCode(error: unknown): error is { code: unknown; message?: unknown } {
+  return typeof error === "object" && error !== null && "code" in error && Boolean(error.code);
+}
+
+export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
+  let args: CliArgs;
   try {
     args = parseCliArgs(argv);
   } catch (error) {
-    process.stderr.write(`${USAGE}agentic-toolkit: error: ${error.message}\n`);
+    process.stderr.write(`${USAGE}agentic-toolkit: error: ${errorMessage(error)}\n`);
     return 2;
   }
   if (args.help) {
@@ -78,7 +85,11 @@ export async function main(argv = process.argv.slice(2)) {
       return 2;
     }
     if (error instanceof CliError || error instanceof UiError || error instanceof ProfileError || error instanceof ManagedStateError ||
-      error instanceof TargetError || error instanceof JoinError || error?.code) {
+      error instanceof TargetError || error instanceof JoinError) {
+      process.stderr.write(`agentic-toolkit: ${error.message}\n`);
+      return 2;
+    }
+    if (hasCode(error)) {
       process.stderr.write(`agentic-toolkit: ${error.message}\n`);
       return 2;
     }

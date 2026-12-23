@@ -1,13 +1,29 @@
 // Stage 1: the folders and repositories of a new target.
+import type { Out } from "../../core/bin/shared/output.ts";
 import { StructureError, describeStep, executeStructure, isComplete, planStructure } from "../structure-plan.ts";
+import type { Mode } from "../structure-plan.ts";
+import type { TargetState } from "../target-state.ts";
+import type { Ui } from "../ui/index.ts";
+import type { CliArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
+import type { PrimaryEntry } from "./primary.ts";
+
+/** What stage 1 produced: the Primary Repository root and the executed steps. */
+export type StructureResult = { root: string; completed: string[]; initialized: boolean; cloned: boolean };
 
 /**
  * Stage 1 (R10): preview the structure, ask for approval, execute. Returns the
  * Primary Repository root, the executed steps and whether this run created the
  * repository with git init, or null when not approved.
  */
-export async function runStructure(state, mode, primary, args, ui, out) {
+export async function runStructure(
+  state: TargetState,
+  mode: Mode,
+  primary: PrimaryEntry | undefined,
+  args: CliArgs,
+  ui: Ui,
+  out: Out,
+): Promise<StructureResult | null> {
   let planned;
   try {
     planned = planStructure({ mode, target: state.target, primary });

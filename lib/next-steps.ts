@@ -19,7 +19,7 @@ export type NextStepsOptions = {
   /** Name of the workspace map (default INDEX.md). */
   indexFile?: string;
   /** The performed or failed first commit. */
-  commit?: { commit?: string; message?: string; failed?: string } | null;
+  commit?: { commit?: string | null; message?: string; failed?: string } | null;
   /** Toolkit files were written and not committed. */
   uncommitted?: boolean;
   /** The worktree workflow is installed. */

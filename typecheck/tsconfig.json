@@ -13,6 +13,5 @@
     "typeRoots": ["./node_modules/@types"],
     "types": ["node"]
   },
-  "include": ["../core/bin", "../lib"],
-  "exclude": ["../lib/setup"]
+  "include": ["../bin", "../core/bin", "../lib"]
 }

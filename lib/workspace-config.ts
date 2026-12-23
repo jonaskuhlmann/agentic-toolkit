@@ -334,7 +334,10 @@ export async function defaultBranch(url: string): Promise<string | null> {
   return proposal.source === "remote" ? proposal.branch : null;
 }
 
-export type ProposedRepository = Omit<RepositoryEntry, "name"> & { name: string | null };
+/** The roles a proposal or a role question offers; the documentation role is chosen only for the Primary Repository. */
+export type SourceRole = Exclude<Role, "documentation">;
+
+export type ProposedRepository = Omit<RepositoryEntry, "name" | "role"> & { name: string | null; role: SourceRole };
 
 /**
  * Repository entry proposed for a URL alone (R7); name null when none can be derived.

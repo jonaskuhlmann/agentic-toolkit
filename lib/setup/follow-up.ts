@@ -2,23 +2,50 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Out } from "../../core/bin/shared/output.ts";
 import { checkIgnore, commitPaths } from "../git.ts";
+import type { InstallPlan } from "../install-plan.ts";
 import { runProcess } from "../process.ts";
+import type { ProcessResult } from "../process.ts";
+import type { Profile } from "../profiles.ts";
 import { resolveDestination } from "../state/paths.ts";
+import type { ApplyWrite } from "../state/writes.ts";
+import type { Ui } from "../ui/index.ts";
 import { WORKSPACE_SCRIPT_PATH, planFolders, planRepositories } from "../workspace-config.ts";
 import { readRepoBootstraps, repoBootstrapOutputs } from "../worktree-config.ts";
 import { applyPlan } from "./apply.ts";
+import type { CliArgs } from "./args.ts";
 import { confirmRepoBootstraps } from "./bootstrap.ts";
+import type { WorkspaceWorktree } from "./location.ts";
 import { buildPlanOrStop, isNoOp, previewPlan, requestInteractiveApprovals, summarizeNewFilesFor } from "./review.ts";
+import type { SetupPlanOptions } from "./review.ts";
+
+/** What followUpBootstraps needs of the setup that ran before it. */
+type FollowUpOptions = {
+  root: string;
+  profile: Profile;
+  worktree: WorkspaceWorktree;
+  args: CliArgs;
+  ui: Ui;
+  out: Out;
+  applyWrite: ApplyWrite;
+  planOptions: () => SetupPlanOptions;
+  candidates: string[];
+};
+
+/** The first commit of a repository that setup created: the commit made or why it failed. */
+export type InitialCommit = { commit?: string | null; message?: string; failed?: string };
 
 /**
  * Bootstrap steps of source repositories whose clone appeared in this run (cloned by the
  * sync or moved to repos/): proposed after the sync, stored through one follow-up plan
  * that contains only these files and gets the usual preview and approval. Repositories
  * with a stored file are skipped; nothing is stored unconfirmed.
- * @returns {Promise<string[]>} destinations written
+ * Resolves to the destinations written.
  */
-export async function followUpBootstraps({ root, profile, worktree, args, ui, out, applyWrite, planOptions, candidates }) {
+export async function followUpBootstraps(
+  { root, profile, worktree, args, ui, out, applyWrite, planOptions, candidates }: FollowUpOptions,
+): Promise<string[]> {
   const stored = readRepoBootstraps(root);
   const names = candidates.filter((name) => !stored.has(name)
     && worktree.workspace.repositories.some((entry) => entry.name === name && entry.role === "own"));
@@ -32,7 +59,7 @@ export async function followUpBootstraps({ root, profile, worktree, args, ui, ou
   let plan = buildPlanOrStop(root, profile, followOptions);
   if (isNoOp(plan, false)) return [];
   const reviewFollows = !args.nonInteractive && (plan.reviewWrites.length > 0 || plan.reviewDeletions.length > 0);
-  const changedOf = (value) => ({ ...value, writes: value.writes.filter((write) => write.action !== "unchanged") });
+  const changedOf = (value: InstallPlan) => ({ ...value, writes: value.writes.filter((write) => write.action !== "unchanged") });
   const hideNew = await summarizeNewFilesFor(changedOf(plan), args, ui, out);
   previewPlan(changedOf(plan), out, { reviewFollows, colorize: ui.diff, hideNew });
   if (reviewFollows) {
@@ -54,7 +81,7 @@ export async function followUpBootstraps({ root, profile, worktree, args, ui, ou
 }
 
 /** Commit message of the first-commit offer (R11). */
-function initialCommitMessage(profile) {
+function initialCommitMessage(profile: Profile): string {
   return `Add agentic-toolkit setup for ${profile.profileId}`;
 }
 
@@ -64,7 +91,14 @@ function initialCommitMessage(profile) {
  * paths that are not Git-ignored; it needs its own approval (--initial-commit or
  * an interactive yes). Returns the commit, a failure, or null when declined.
  */
-export async function offerInitialCommit(root, plan, profile, args, ui, out) {
+export async function offerInitialCommit(
+  root: string,
+  plan: InstallPlan,
+  profile: Profile,
+  args: CliArgs,
+  ui: Ui,
+  out: Out,
+): Promise<InitialCommit | null> {
   const paths = [...new Set(plan.writes.map((write) => write.destination))]
     .filter((path) => existsSync(resolveDestination(root, path)) && !checkIgnore(root, path))
     .sort();
@@ -92,7 +126,7 @@ export async function offerInitialCommit(root, plan, profile, args, ui, out) {
 }
 
 /** After an unchanged rerun, name a pending workspace sync instead of running it. */
-export function workspaceHint(root, worktree, out) {
+export function workspaceHint(root: string, worktree: WorkspaceWorktree, out: Out): void {
   const pending = planFolders(worktree.base).length ||
     planRepositories(worktree.base, root, worktree.workspace.repositories).some(({ action }) => action === "clone");
   if (pending) out(`Workspace folders or clones are missing; run: bun ${WORKSPACE_SCRIPT_PATH} sync\n`);
@@ -105,15 +139,15 @@ export function workspaceHint(root, worktree, out) {
  * spinner runs and the script's lines appear as they arrive; plain output prints them
  * when the script ends. Ctrl+C terminates the script and throws CancelledError (R18).
  */
-export async function runWorkspaceSync(root, out, ui) {
+export async function runWorkspaceSync(root: string, out: Out, ui: Ui): Promise<number> {
   out(`Workspace sync: bun ${WORKSPACE_SCRIPT_PATH} sync\n`);
   const command = [join(root, ...WORKSPACE_SCRIPT_PATH.split("/")), "sync"];
-  const sync = (signal, onOutput) => runProcess(process.execPath, command, { cwd: root, signal, onStdout: onOutput, onStderr: onOutput });
-  let result;
+  const sync = (signal: AbortSignal | undefined, onOutput?: (chunk: string) => void) => runProcess(process.execPath, command, { cwd: root, signal, onStdout: onOutput, onStderr: onOutput });
+  let result: ProcessResult;
   if (ui?.tty) {
     const progress = ui.spinner("syncing the workspace");
     let partial = "";
-    const onOutput = (chunk) => {
+    const onOutput = (chunk: string) => {
       partial += chunk;
       const end = partial.lastIndexOf("\n");
       if (end < 0) return;
@@ -125,7 +159,8 @@ export async function runWorkspaceSync(root, out, ui) {
     const ok = !result.error && result.status === 0;
     progress.stop(ok ? "workspace sync finished" : "workspace sync did not complete", { ok });
   } else {
-    result = await (ui?.interruptible ?? ((work) => work()))((signal) => sync(signal));
+    const interruptible = ui?.interruptible ?? ((work: (signal?: AbortSignal) => Promise<ProcessResult>) => work());
+    result = await interruptible((signal) => sync(signal));
     if (result.stdout) out(result.stdout);
     if (result.stderr) out(result.stderr);
   }

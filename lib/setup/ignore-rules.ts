@@ -8,7 +8,7 @@ import { LOCAL_PATH } from "../state/paths.ts";
 import { CliError } from "./errors.ts";
 
 /** Ignore rules of the root layout, each with a path probe that the rule must ignore. */
-const rootLayoutIgnores = (indexFile) => [
+const rootLayoutIgnores = (indexFile: string): { probe: string; rule: string }[] => [
   { probe: "repos/x", rule: "/repos/" },
   { probe: "refs/x", rule: "/refs/" },
   { probe: "worktrees/x", rule: "/worktrees/" },
@@ -19,7 +19,10 @@ const rootLayoutIgnores = (indexFile) => [
  * Return new .gitignore bytes that ignore local settings (and, in the root layout, the
  * workspace folders and the index), or null when everything is already ignored.
  */
-export function ensureIgnores(root, { local = true, rootLayout = false, indexFile = DEFAULT_INDEX_FILE } = {}) {
+export function ensureIgnores(
+  root: string,
+  { local = true, rootLayout = false, indexFile = DEFAULT_INDEX_FILE }: { local?: boolean; rootLayout?: boolean; indexFile?: string } = {},
+): Buffer | null {
   if (local && isTracked(root, LOCAL_PATH)) {
     throw new CliError("local settings path is tracked; refusing to write personal preferences");
   }
@@ -27,7 +30,7 @@ export function ensureIgnores(root, { local = true, rootLayout = false, indexFil
     const tracked = trackedRootLayoutPaths(root, indexFile);
     if (tracked.length) throw new CliError(trackedRootLayoutMessage(tracked, indexFile).replace(/\. Nothing was created$/, ". Nothing was written"));
   }
-  const wanted = [];
+  const wanted: { rule: string; local?: boolean }[] = [];
   if (local && !checkIgnore(root, LOCAL_PATH, { noIndex: true })) wanted.push({ rule: LOCAL_PATH, local: true });
   if (rootLayout) {
     for (const item of rootLayoutIgnores(indexFile)) if (!checkIgnore(root, item.probe, { noIndex: true })) wanted.push(item);

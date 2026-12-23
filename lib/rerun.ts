@@ -80,7 +80,7 @@ export function settingsHeader(root: string, options: { current?: string } = {})
  * True when the installation's Primary Repository is not yet a Documentation Repo: a
  * single-repository installation, or a workspace that does not list one (D8).
  */
-export function convertible(workspace: InstalledWorkspace | null | undefined): boolean {
+export function convertible(workspace: Pick<InstalledWorkspace, "repositories"> | null | undefined): boolean {
   return !workspace || !documentationEntry(workspace.repositories);
 }
 

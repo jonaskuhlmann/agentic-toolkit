@@ -1,6 +1,9 @@
 // Worktree bootstrap steps of the repository and its code repositories.
 import { existsSync } from "node:fs";
 
+import type { Out } from "../../core/bin/shared/output.ts";
+import type { RepositoryEntry } from "../../core/bin/workspace/config.ts";
+import type { Ui } from "../ui/index.ts";
 import { repositoryPath } from "../workspace-config.ts";
 import {
   WORKTREE_CONFIG_PATH,
@@ -11,8 +14,10 @@ import {
   repoBootstrapPath,
   validateBootstrap,
 } from "../worktree-config.ts";
+import type { Bootstrap } from "../worktree-config.ts";
+import type { CliArgs, SetupArgs } from "./args.ts";
 
-const NO_BOOTSTRAP = Object.freeze({ copy: [], commands: [] });
+const NO_BOOTSTRAP: Bootstrap = Object.freeze({ copy: [], commands: [] });
 
 /**
  * Resolve the bootstrap steps stored in shared .agentic-toolkit/worktree.json.
@@ -21,7 +26,7 @@ const NO_BOOTSTRAP = Object.freeze({ copy: [], commands: [] });
  * never stored unconfirmed). Without flags an existing configuration is kept
  * without a question; only first setup asks to confirm the detected proposal.
  */
-export async function confirmBootstrap(root, args, ui, out) {
+export async function confirmBootstrap(root: string, args: SetupArgs, ui: Ui, out: Out): Promise<Bootstrap> {
   // Steps confirmed in the rerun menu's "change settings" replace the stored ones.
   if (args.bootstrapOverride) return args.bootstrapOverride;
   const existing = readBootstrap(root);
@@ -35,7 +40,7 @@ export async function confirmBootstrap(root, args, ui, out) {
     return given;
   }
   if (existing) {
-    const list = (items) => (items.length ? items.join(", ") : "none");
+    const list = (items: string[]) => (items.length ? items.join(", ") : "none");
     out(`Worktree bootstrap: keeping ${WORKTREE_CONFIG_PATH} (copy: ${list(existing.copy)}; commands: ${list(existing.commands)})\n`);
     return existing;
   }
@@ -56,7 +61,7 @@ export async function confirmBootstrap(root, args, ui, out) {
   return askBootstrap(proposal, ui, out);
 }
 
-export const isEmptyBootstrap = (config) => !config.copy.length && !config.commands.length;
+export const isEmptyBootstrap = (config: Bootstrap): boolean => !config.copy.length && !config.commands.length;
 
 /**
  * Bootstrap steps of each own (code) repository of a documentation workspace, stored
@@ -66,16 +71,22 @@ export const isEmptyBootstrap = (config) => !config.copy.length && !config.comma
  * follow-up after the sync proposes the steps of repositories added in the same run);
  * nothing is stored unconfirmed. Files of repositories no longer listed as own are left out. With
  * `only`, just those repositories are looked at (the follow-up after a sync).
- * @returns {Promise<Map<string, {copy: string[], commands: string[]}>>}
  */
-export async function confirmRepoBootstraps(root, workspace, args, ui, out, only = null) {
+export async function confirmRepoBootstraps(
+  root: string,
+  workspace: { root: string; repositories: RepositoryEntry[] },
+  args: CliArgs,
+  ui: Ui,
+  out: Out,
+  only: string[] | null = null,
+): Promise<Map<string, Bootstrap>> {
   const existing = readRepoBootstraps(root);
-  const configs = new Map();
-  const list = (items) => (items.length ? items.join(", ") : "none");
+  const configs = new Map<string, Bootstrap>();
+  const list = (items: string[]) => (items.length ? items.join(", ") : "none");
   for (const entry of workspace.repositories.filter((item) => item.role === "own" && (!only || only.includes(item.name)))) {
     const path = repoBootstrapPath(entry.name);
-    if (existing.has(entry.name)) {
-      const kept = existing.get(entry.name);
+    const kept = existing.get(entry.name);
+    if (kept) {
       out(`Worktree bootstrap for ${entry.name}: keeping ${path} (copy: ${list(kept.copy)}; commands: ${list(kept.commands)})\n`);
       configs.set(entry.name, kept);
       continue;
@@ -96,7 +107,7 @@ export async function confirmRepoBootstraps(root, workspace, args, ui, out, only
 }
 
 /** Ask to store, edit or drop the proposed bootstrap steps; returns the confirmed steps. */
-export async function askBootstrap(proposal, ui, out) {
+export async function askBootstrap(proposal: Bootstrap, ui: Ui, out: Out): Promise<Bootstrap> {
   const answer = await ui.select({
     message: "Prepare new working copies with these steps?",
     choices: [
@@ -114,7 +125,7 @@ export async function askBootstrap(proposal, ui, out) {
 }
 
 /** Ask the bootstrap steps one by one; returns the confirmed steps. */
-export async function editBootstrap(ui, out) {
+export async function editBootstrap(ui: Ui, out: Out): Promise<Bootstrap> {
   const copy = [...new Set((await ui.input({ message: "files to copy, comma-separated", optional: true, hint: "blank for none" }))
     .split(",").map((item) => item.trim()).filter(Boolean))];
   const commands = await ui.editList({ message: (index) => `command ${index} to run in new worktrees` });

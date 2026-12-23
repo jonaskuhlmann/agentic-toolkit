@@ -1,4 +1,6 @@
 // The workspace root and its repository list.
+import type { Out } from "../../core/bin/shared/output.ts";
+import type { RepositoryEntry, WorkspaceConfig } from "../../core/bin/workspace/config.ts";
 import { expandHome, isWithin, resolveLoose } from "../profiles.ts";
 import { RerunError, describeRemoval, removeRepositories } from "../rerun.ts";
 import {
@@ -12,11 +14,27 @@ import {
   selfRepository,
   targetRepository,
 } from "../workspace-config.ts";
+import type { Preferences } from "../state/preferences.ts";
+import type { Ui } from "../ui/index.ts";
+import type { SetupArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
 import { askPrimaryRole, promptRepository, showWorkspaceIntro } from "./prompts.ts";
 
+/** A clone that moves between repos/ and refs/ after the apply. */
+export type RoleMove = { name: string; from: string; to: string };
+
+/** The workspace root and repository list a setup works with. */
+export type WorkspaceSettings = {
+  root: string;
+  repositories: RepositoryEntry[];
+  indexFile: string | undefined;
+  /** The workspace.json found before this setup, if any. */
+  previous: WorkspaceConfig | null;
+  roleMoves: RoleMove[];
+};
+
 /** True when the workspace root is the target itself (root layout). */
-export function sameDirectory(left, right) {
+export function sameDirectory(left: string, right: string): boolean {
   return resolveLoose(left) === resolveLoose(right);
 }
 
@@ -26,7 +44,13 @@ export function sameDirectory(left, right) {
  * --workspace-repo replaces or adds entries. Interactive first setup asks for more.
  * An existing list without flags is kept without a question.
  */
-export async function workspaceSettings(root, preferences, args, ui, out) {
+export async function workspaceSettings(
+  root: string,
+  preferences: Preferences,
+  args: SetupArgs,
+  ui: Ui,
+  out: Out,
+): Promise<WorkspaceSettings> {
   const saved = preferences.worktree_location === "workspace" ? preferences.workspace_root : undefined;
   const given = args.workspaceRoot || saved;
   const proposed = defaultRoot(root);
@@ -70,14 +94,15 @@ export async function workspaceSettings(root, preferences, args, ui, out) {
   const additions = [...args.workspaceRepo.map((value) => parseRepositoryFlag(value, undefined, { documentation: inDocumentationWorkspace })), ...(args.addRepositories ?? [])];
   const listedRoot = existing?.repositories ?? [];
   if (converting) additions.push({ ...listedSelf, role: "documentation" });
-  if (args.roleChange) {
-    const entry = listedRoot.find((item) => item.name === args.roleChange.name);
-    if (!entry) throw new CliError(`change role: ${args.roleChange.name} is not listed in ${WORKSPACE_CONFIG_PATH}`);
-    additions.push({ ...entry, role: args.roleChange.role });
+  const change = args.roleChange;
+  if (change) {
+    const entry = listedRoot.find((item) => item.name === change.name);
+    if (!entry) throw new CliError(`change role: ${change.name} is not listed in ${WORKSPACE_CONFIG_PATH}`);
+    additions.push({ ...entry, role: change.role });
   }
   const roleMoves = await planRoleMoves(workspaceRoot, listedRoot, additions, root, args, ui, out);
   const removals = args.removeWorkspaceRepo ?? [];
-  let repositories;
+  let repositories: RepositoryEntry[];
   const indexFile = args.workspaceIndexFile ?? existing?.index_file;
   if (existing && !additions.length && !removals.length) {
     out(`Workspace repositories: keeping ${WORKSPACE_CONFIG_PATH} (${existing.repositories.map((entry) => `${entry.name}: ${entry.role}`).join(", ")})\n`);
@@ -85,7 +110,7 @@ export async function workspaceSettings(root, preferences, args, ui, out) {
   } else {
     let base = existing ? existing.repositories : [];
     if (removals.length) {
-      let removal;
+      let removal: ReturnType<typeof removeRepositories>;
       try {
         removal = removeRepositories(base, removals, { root, workspaceRoot });
       } catch (error) {
@@ -102,7 +127,7 @@ export async function workspaceSettings(root, preferences, args, ui, out) {
     }
     if (!existing && !additions.length && !args.nonInteractive && !args.convert) {
       out(`Workspace repositories so far:\n${repositories.map((entry) => `  ${entry.role}: ${entry.name} ${entry.url} #${entry.branch}\n`).join("")}`);
-      const taken = (name) => repositories.some((item) => item.name.toLowerCase() === name.toLowerCase());
+      const taken = (name: string) => repositories.some((item) => item.name.toLowerCase() === name.toLowerCase());
       const documentationRepo = repositories.some((item) => item.role === "documentation");
       const ask = () => promptRepository(ui, out, taken, { documentation: documentationRepo });
       for (let entry = await ask(); entry; entry = await ask()) {
@@ -129,10 +154,18 @@ export async function workspaceSettings(root, preferences, args, ui, out) {
  * NAME=URL:ROLE replacing a listed entry): the clone moves between repos/ and refs/ only
  * when it is clean and has no linked worktrees (D6). The menu action confirmed the move
  * already; otherwise it needs --authorize, or an interactive yes.
- * @returns {Promise<{name: string, from: string, to: string}[]>} clones to move after the apply
+ * Resolves to the clones to move after the apply.
  */
-async function planRoleMoves(workspaceRoot, listed, additions, root, args, ui, out) {
-  const moves = [];
+async function planRoleMoves(
+  workspaceRoot: string,
+  listed: RepositoryEntry[],
+  additions: RepositoryEntry[],
+  root: string,
+  args: SetupArgs,
+  ui: Ui,
+  out: Out,
+): Promise<RoleMove[]> {
+  const moves: RoleMove[] = [];
   for (const addition of additions) {
     const current = listed.find((entry) => entry.name === addition.name);
     if (!current || current.role === addition.role) continue;

@@ -1,13 +1,22 @@
 // Personal preferences and the committed team settings.
 import { PROJECT_CONFIG_PATH } from "../project-config.ts";
+import type { ProjectConfig } from "../project-config.ts";
+import type { Preferences } from "../state/preferences.ts";
 import { WORKTREE_SKILL } from "../worktree-config.ts";
+import type { SetupArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
+import type { WorktreeSettings } from "./location.ts";
 
 /**
  * The personal preferences after setup. With shared team settings (project.json) the
  * host is a team value and is no longer stored in local.json.
  */
-export function updatedPreferencesFor(preferences, host, worktree, shared = false) {
+export function updatedPreferencesFor(
+  preferences: Preferences,
+  host: string,
+  worktree: WorktreeSettings | null,
+  shared = false,
+): Preferences {
   const personalHost = shared ? {} : { host };
   if (worktree?.location === "workspace") {
     return { ...personalHost, worktree_location: worktree.location, worktree_base: null, workspace_root: worktree.base };
@@ -22,9 +31,9 @@ export function updatedPreferencesFor(preferences, host, worktree, shared = fals
  * and the optional skills come from there. A --host or --include-optional that
  * differs stops before any write; only the settings menu changes them (hostSwitch,
  * teamSkills), and project.json is then rewritten through the reviewed diff.
- * @returns {object} arguments with host and includeOptional fixed, or args unchanged without project.json
+ * Returns arguments with host and includeOptional fixed, or args unchanged without project.json.
  */
-export function applyTeamSettings(project, args) {
+export function applyTeamSettings(project: ProjectConfig | null, args: SetupArgs): SetupArgs {
   if (!project) return args;
   const [teamHost] = project.hosts;
   if (args.host && args.host !== teamHost && !args.hostSwitch) {
@@ -46,7 +55,7 @@ export function applyTeamSettings(project, args) {
   return { ...args, host, includeOptional: [...project.skills] };
 }
 
-export function samePreferences(left, right) {
+export function samePreferences(left: Record<string, unknown>, right: Record<string, unknown>): boolean {
   const keys = Object.keys(left);
   return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
 }

@@ -98,6 +98,9 @@ export function applyWrite(root: string, plan: PlannedWrite): WriteAction {
   return plan.action;
 }
 
+/** The write hook of a setup; tests inject failures through it. */
+export type ApplyWrite = typeof applyWrite;
+
 /** Delete a classified obsolete file after rechecking the previewed bytes. */
 export function applyDeletion(root: string, plan: PlannedDeletion): void {
   const path = resolveDestination(root, plan.destination);

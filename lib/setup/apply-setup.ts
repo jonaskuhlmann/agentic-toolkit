@@ -2,14 +2,21 @@
 import { existsSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
+import { errorMessage } from "../../core/bin/shared/errors.ts";
+import type { Out } from "../../core/bin/shared/output.ts";
 import { DEFAULT_INDEX_FILE } from "../../core/bin/workspace.ts";
 import { checkIgnore } from "../git.ts";
 import { renderNextSteps } from "../next-steps.ts";
 import { previewWrite } from "../preview.ts";
+import type { Profile } from "../profiles.ts";
 import { PROJECT_CONFIG_PATH, projectFor, projectOutputs, readProject } from "../project-config.ts";
 import { parseApprovals, parseDeletionApprovals } from "../state/approvals.ts";
 import { LOCAL_PATH } from "../state/paths.ts";
+import type { Preferences } from "../state/preferences.ts";
+import type { ApplyWrite } from "../state/writes.ts";
+import type { Mode } from "../structure-plan.ts";
 import { CancelledError } from "../ui/index.ts";
+import type { Ui } from "../ui/index.ts";
 import {
   WORKSPACE_CONFIG_PATH,
   WORKSPACE_SCRIPT_PATH,
@@ -21,11 +28,15 @@ import {
 } from "../workspace-config.ts";
 import { WORKTREE_IGNORE_CONTENT, repoBootstrapOutputs, worktreeIgnorePath, worktreeOutputs } from "../worktree-config.ts";
 import { applyPlan, savePreferences } from "./apply.ts";
+import type { SetupArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
 import { followUpBootstraps, offerInitialCommit, runWorkspaceSync, workspaceHint } from "./follow-up.ts";
+import type { InitialCommit } from "./follow-up.ts";
 import { ensureIgnores } from "./ignore-rules.ts";
 import { worktreeSettings } from "./location.ts";
 import { samePreferences, updatedPreferencesFor } from "./preferences.ts";
+import type { PrimaryEntry } from "./primary.ts";
+import type { Progress } from "./progress.ts";
 import {
   approveHostSwitch,
   buildPlanOrStop,
@@ -36,11 +47,31 @@ import {
   summarizeNewFilesFor,
   summarizePlan,
 } from "./review.ts";
+import type { SetupPlanOptions } from "./review.ts";
 import { sameDirectory } from "./workspace.ts";
 
-export async function runSetup(root, profile, preferences, args, {
-  ui, out, applyWrite, mode, structure = [], initialized = false, primaryEntry = null, progress = null,
-}) {
+/** What a setup needs of its caller: the prompt layer, the output and the write hook (tests inject failures). */
+export type SetupIo = { ui: Ui; out?: Out; applyWrite?: ApplyWrite };
+
+/** The caller's io plus what the steps before the setup already settled. */
+export type SetupContext = Required<SetupIo> & {
+  mode: Mode;
+  /** The executed steps of stage 1. */
+  structure?: string[];
+  /** This run created the repository with git init. */
+  initialized?: boolean;
+  primaryEntry?: PrimaryEntry | null;
+  progress?: Progress | null;
+};
+
+/** Settings, plan, approvals and writes of one setup; returns the exit code. */
+export async function runSetup(
+  root: string,
+  profile: Profile,
+  preferences: Preferences,
+  args: SetupArgs,
+  { ui, out, applyWrite, mode, structure = [], initialized = false, primaryEntry = null, progress = null }: SetupContext,
+): Promise<number> {
   progress?.enter("Settings");
   const worktree = await worktreeSettings(root, profile, preferences, args, ui, out, mode);
   const project = readProject(root);
@@ -64,12 +95,12 @@ export async function runSetup(root, profile, preferences, args, {
     for (const [path, content] of projectOutputs(projectFor(profile.profileId, args.includeOptional, project))) extraOutputs.set(path, content);
   }
   const worktreeIgnore = worktree?.location === "repo" ? worktreeIgnorePath(profile) : null;
-  const localWrites = worktreeIgnore ? new Map([[worktreeIgnore, WORKTREE_IGNORE_CONTENT]]) : new Map();
+  const localWrites: SetupPlanOptions["localWrites"] = worktreeIgnore ? new Map([[worktreeIgnore, WORKTREE_IGNORE_CONTENT]]) : new Map();
   if (worktree?.location === "workspace") {
     // A new Documentation Repo gets its free team area and orientation file once; neither is recorded.
     for (const [path, content] of teamWrites(root, self, worktree.workspace.previous, profile.profileId)) localWrites.set(path, content);
   }
-  const planOptions = () => ({
+  const planOptions = (): SetupPlanOptions => ({
     approvals, deletionApprovals, ignoreContent, includeOptional: args.includeOptional, extraOutputs, localWrites,
   });
   let plan = buildPlanOrStop(root, profile, planOptions());
@@ -113,20 +144,22 @@ export async function runSetup(root, profile, preferences, args, {
   }
   // Clones of repositories whose role changed move between repos/ and refs/ (D6); the
   // sync below rewrites the workspace map.
-  const movedToOwn = [];
+  const movedToOwn: string[] = [];
   const sourcesToClone = worktree?.location === "workspace" && self?.role === "documentation"
     ? worktree.workspace.repositories
       .filter((entry) => entry.role === "own" && entry !== self && !existsSync(repositoryPath(worktree.base, entry))).map((entry) => entry.name)
     : [];
   applyPlan(root, plan, applyWrite, out);
-  for (const move of worktree?.workspace?.roleMoves ?? []) {
-    try {
-      renameSync(move.from, move.to);
-    } catch (error) {
-      throw new CliError(`${WORKSPACE_CONFIG_PATH} lists the new role of ${move.name}, but its clone could not be moved (${error.message}); move ${move.from} to ${move.to} by hand`);
+  if (worktree?.location === "workspace") {
+    for (const move of worktree.workspace.roleMoves) {
+      try {
+        renameSync(move.from, move.to);
+      } catch (error) {
+        throw new CliError(`${WORKSPACE_CONFIG_PATH} lists the new role of ${move.name}, but its clone could not be moved (${errorMessage(error)}); move ${move.from} to ${move.to} by hand`);
+      }
+      out(`moved: ${move.from} -> ${move.to}\n`);
+      if (move.to.startsWith(join(worktree.base, "repos"))) movedToOwn.push(move.name);
     }
-    out(`moved: ${move.from} -> ${move.to}\n`);
-    if (move.to.startsWith(join(worktree.base, "repos"))) movedToOwn.push(move.name);
   }
   if (preferencesChanged) savePreferences(root, updatedPreferences);
   if (worktreeIgnore && !checkIgnore(root, `${worktreeIgnore.slice(0, -".gitignore".length)}x`)) {
@@ -135,7 +168,7 @@ export async function runSetup(root, profile, preferences, args, {
   progress?.enter("Finish");
   out(`Setup complete for ${root}; runtime behavior in ${profile.profileId} was not tested.\n`);
   const written = plan.writes.filter((write) => write.action !== "unchanged").map((write) => write.destination);
-  let commit = null;
+  let commit: InitialCommit | null = null;
   if (initialized && written.length) {
     try {
       commit = await offerInitialCommit(root, plan, profile, args, ui, out);
@@ -161,7 +194,7 @@ export async function runSetup(root, profile, preferences, args, {
       throw error;
     }
   }
-  let followUp = [];
+  let followUp: string[] = [];
   if (worktree?.location === "workspace" && self?.role === "documentation") {
     followUp = await followUpBootstraps({
       root, profile, worktree, args, ui, out, applyWrite, planOptions, candidates: [...sourcesToClone, ...movedToOwn],

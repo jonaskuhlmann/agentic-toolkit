@@ -2,13 +2,24 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Out } from "../../core/bin/shared/output.ts";
 import { validBranch, validName, validUrl } from "../../core/bin/workspace.ts";
+import type { RepositoryEntry, Role, WorkspaceConfig } from "../../core/bin/workspace/config.ts";
 import { TOOLKIT_ROOT } from "../profiles.ts";
+import type { Ui } from "../ui/index.ts";
+import type { Choice } from "../ui/prompts.ts";
 import { ROLE_EXPLANATIONS, normalizeUrl, proposeBranch, proposeRepository, validateRepositories } from "../workspace-config.ts";
+import type { BranchProposal, SourceRole } from "../workspace-config.ts";
+import type { CliArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
 
 /** Return a given value; fail without interaction; otherwise ask. */
-export async function valueOr(value, label, nonInteractive, ask) {
+export async function valueOr(
+  value: string | undefined,
+  label: string,
+  nonInteractive: boolean,
+  ask: () => Promise<string>,
+): Promise<string> {
   if (value) return value;
   if (nonInteractive) throw new CliError(`missing required value: ${label}`);
   return ask();
@@ -18,7 +29,7 @@ export async function valueOr(value, label, nonInteractive, ask) {
  * Query the remote default branch of url behind a spinner (R7, R18); the proposal
  * falls back to main when git ls-remote fails or the remote is empty.
  */
-export async function probeBranch(url, ui) {
+export async function probeBranch(url: string, ui: Ui): Promise<BranchProposal> {
   const progress = ui.spinner(`querying the default branch of ${url}`);
   // Ctrl+C terminates git ls-remote and cancels like a prompt (R18).
   const proposal = progress.run
@@ -31,7 +42,12 @@ export async function probeBranch(url, ui) {
 }
 
 /** Ask a repository name until a valid, unused one is given. */
-async function promptName(ui, out, message, { initial, taken = () => false } = {}) {
+async function promptName(
+  ui: Ui,
+  out: Out,
+  message: string,
+  { initial, taken = () => false }: { initial?: string; taken?: (name: string) => boolean } = {},
+): Promise<string> {
   for (;;) {
     const name = await ui.input({ message, initial: initial ?? undefined, optional: true, hint: "required" });
     if (!name) out("A repository name is required.\n");
@@ -42,7 +58,7 @@ async function promptName(ui, out, message, { initial, taken = () => false } = {
 }
 
 /** Ask a branch name until a valid one is given. */
-export async function promptBranch(ui, out, message, initial) {
+export async function promptBranch(ui: Ui, out: Out, message: string, initial: string): Promise<string> {
   for (;;) {
     const branch = await ui.input({ message, initial });
     if (validBranch(branch)) return branch;
@@ -50,7 +66,9 @@ export async function promptBranch(ui, out, message, initial) {
   }
 }
 
-const PROPOSAL_CHOICES = [
+const SOURCE_ROLES: SourceRole[] = ["own", "reference"];
+
+const PROPOSAL_CHOICES: Choice<"accept" | "name" | "branch" | "role">[] = [
   { value: "accept", key: "a", label: "accept" },
   { value: "name", key: "n", label: "change name" },
   { value: "branch", key: "b", label: "change branch" },
@@ -62,8 +80,13 @@ const PROPOSAL_CHOICES = [
  * Name (from the URL), branch (remote default, else main) and role (own in a
  * documentation workspace, else reference) are proposals the user accepts or changes.
  */
-export async function promptRepository(ui, out, taken, { documentation = false } = {}) {
-  let url;
+export async function promptRepository(
+  ui: Ui,
+  out: Out,
+  taken: (name: string) => boolean,
+  { documentation = false }: { documentation?: boolean } = {},
+): Promise<RepositoryEntry | null> {
+  let url: string;
   for (;;) {
     const answer = await ui.input({ message: "add a workspace repository: URL", optional: true });
     if (!answer) return null;
@@ -72,11 +95,13 @@ export async function promptRepository(ui, out, taken, { documentation = false }
     out(`Invalid repository URL: ${answer} (remote URL, file:// URL or local path).\n`);
   }
   const { branch } = await probeBranch(url, ui);
-  const entry = proposeRepository(url, branch, { documentation });
-  if (!entry.name || taken(entry.name)) {
-    if (entry.name) out(`The name ${entry.name} is already listed; choose another.\n`);
-    entry.name = await promptName(ui, out, `name for ${url}`, { taken });
+  const proposed = proposeRepository(url, branch, { documentation });
+  let name = proposed.name;
+  if (!name || taken(name)) {
+    if (name) out(`The name ${name} is already listed; choose another.\n`);
+    name = await promptName(ui, out, `name for ${url}`, { taken });
   }
+  const entry = { ...proposed, name };
   for (;;) {
     out(`proposed: ${entry.name} (${entry.role}, ${entry.branch}) ${entry.url}\n`);
     out(`  ${entry.role}: ${ROLE_EXPLANATIONS[entry.role]}\n`);
@@ -93,7 +118,7 @@ export async function promptRepository(ui, out, taken, { documentation = false }
     else {
       entry.role = await ui.select({
         message: `${entry.name} role`,
-        choices: ["own", "reference"].map((value) => ({ value, hint: ROLE_EXPLANATIONS[value] })),
+        choices: SOURCE_ROLES.map((value) => ({ value, hint: ROLE_EXPLANATIONS[value] })),
         initial: entry.role,
         unsupported: "repository role",
       });
@@ -105,7 +130,7 @@ export async function promptRepository(ui, out, taken, { documentation = false }
 const WORKSPACE_INTRO = join(TOOLKIT_ROOT, "lib", "templates", "workspace-intro.txt");
 
 /** The introduction box shown once on interactive first workspace setup. */
-export function showWorkspaceIntro(ui) {
+export function showWorkspaceIntro(ui: Ui): void {
   ui.box(readFileSync(WORKSPACE_INTRO, "utf8").trimEnd().split("\n"), { title: "Your team workspace" });
 }
 
@@ -114,7 +139,7 @@ export function showWorkspaceIntro(ui) {
  * Documentation Repo by default (Enter, and without interaction); "no" gives own.
  * An existing committed workspace.json keeps own: the role then comes from its list.
  */
-export async function askPrimaryRole(existing, args, ui) {
+export async function askPrimaryRole(existing: WorkspaceConfig | null, args: Pick<CliArgs, "nonInteractive">, ui: Ui): Promise<Role> {
   if (existing) return "own";
   if (args.nonInteractive) return "documentation";
   return ui.select({

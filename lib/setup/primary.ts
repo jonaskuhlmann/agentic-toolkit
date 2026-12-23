@@ -2,14 +2,23 @@
 import { existsSync, realpathSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import type { Out } from "../../core/bin/shared/output.ts";
 import { validBranch, validName, validUrl } from "../../core/bin/workspace.ts";
+import type { Role } from "../../core/bin/workspace/config.ts";
 import { JoinError, listedPrimaryName } from "../join.ts";
+import type { TargetState } from "../target-state.ts";
+import type { BranchProposal } from "../workspace-config.ts";
+import type { Ui } from "../ui/index.ts";
 import { WORKSPACE_CONFIG_PATH, deriveName, documentationEntry, normalizeUrl, readWorkspace } from "../workspace-config.ts";
+import type { CliArgs } from "./args.ts";
 import { CliError } from "./errors.ts";
 import { askPrimaryRole, probeBranch, promptBranch } from "./prompts.ts";
 
+/** The Primary Repository of a new workspace; a derived name may still be replaced by the one workspace.json lists. */
+export type PrimaryEntry = { name: string; url?: string; branch?: string; role?: Role; derived: boolean };
+
 /** Ask a Primary Repository name until a valid one is given (AC-03). */
-async function promptPrimaryName(ui, out, proposed) {
+async function promptPrimaryName(ui: Ui, out: Out, proposed: string | null): Promise<string> {
   for (;;) {
     const name = await ui.input({ message: "Primary Repository name", initial: proposed ?? undefined, optional: true, hint: "required" });
     if (!name) out("A name is required for the Primary Repository.\n");
@@ -25,14 +34,14 @@ async function promptPrimaryName(ui, out, proposed) {
  * is the --primary-repo #BRANCH suffix, else the remote default branch (R7); an
  * empty remote is cloned without --branch.
  */
-export async function resolvePrimary(state, args, ui, out) {
-  const checkUrl = (value) => {
+export async function resolvePrimary(state: TargetState, args: CliArgs, ui: Ui, out: Out): Promise<PrimaryEntry> {
+  const checkUrl = (value: string) => {
     const url = normalizeUrl(value);
     if (!validUrl(url)) throw new CliError(`invalid Primary Repository URL: ${value}`);
     return url;
   };
-  let url;
-  let branch;
+  let url: string | undefined;
+  let branch: string | undefined;
   if (args.primaryRepo !== undefined) {
     const hash = args.primaryRepo.lastIndexOf("#");
     url = checkUrl(hash > 0 ? args.primaryRepo.slice(0, hash) : args.primaryRepo);
@@ -52,11 +61,11 @@ export async function resolvePrimary(state, args, ui, out) {
   // an interactive run does not ask before the clone: a committed workspace.json decides the
   // role after it (join); a repository without one is asked then (first setup).
   const role = args.primaryRole ?? (url !== undefined && !args.nonInteractive ? undefined : await askPrimaryRole(null, args, ui));
-  let proposal = null;
+  let proposal: BranchProposal | null = null;
   if (url !== undefined && branch === undefined) proposal = await probeBranch(url, ui);
-  const existing = state.repositories?.length === 1 ? basename(state.repositories[0]) : null;
+  const existing = "repositories" in state && state.repositories.length === 1 ? basename(state.repositories[0]) : null;
   const proposed = url ? deriveName(url) : existing;
-  let name;
+  let name: string;
   if (args.primaryName !== undefined) {
     if (!validName(args.primaryName)) throw new CliError(`invalid --primary-name: ${args.primaryName}`);
     name = args.primaryName;
@@ -81,10 +90,11 @@ export async function resolvePrimary(state, args, ui, out) {
  * that name instead of stopping. Returns the new path, or null when nothing was
  * renamed (names match, no list, zero or several own entries). A taken folder stops.
  */
-export function adoptListedName(root, workspaceRoot, out) {
+export function adoptListedName(root: string, workspaceRoot: string, out: Out): string | null {
   const listed = listedPrimaryName(root, workspaceRoot);
   if (!listed) return null;
-  const role = documentationEntry(readWorkspace(root).repositories) ? "documentation" : "own";
+  const listedWorkspace = readWorkspace(root);
+  const role = listedWorkspace && documentationEntry(listedWorkspace.repositories) ? "documentation" : "own";
   const destination = join(workspaceRoot, "repos", listed);
   if (existsSync(destination)) {
     throw new JoinError(
