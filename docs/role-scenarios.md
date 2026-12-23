@@ -23,8 +23,9 @@ state in `tasks/<slug>/status.json` only moves forward.
 ### Placeholders: `<slug>` and names
 
 `<slug>` is the name of the task folder under `tasks/`, for example
-`KEY-111-order-export`: lowercase kebab-case, led by the Jira key when the
-request names one. The final answer of `/create-task` names it in the link to
+`KEY-111-order-export`: lowercase kebab-case, led by the ticket ID when the
+request names one, either the Jira key or the GitHub issue number
+(`32-order-export`). The final answer of `/create-task` names it in the link to
 `tasks/<slug>/NN-task.md`.
 
 `<dev>`, and every name after `--assignees`, is a Git user name exactly as

@@ -366,10 +366,10 @@ node .agentic-toolkit/bin/worktree.mjs <slug> --dry-run
 node .agentic-toolkit/bin/worktree.mjs <slug>
 ```
 
-`<slug>` uses lowercase letters, digits and hyphens. A task with a Jira issue
-starts with its key, written as in Jira: `KEY-111-order-export` is then the
-name of the task folder and the branch. `/create-task` derives it from the
-input. The script:
+`<slug>` uses lowercase letters, digits and hyphens. A task with a ticket starts
+with the ticket ID: the Jira key as written in Jira (`KEY-111-order-export`) or
+the GitHub issue number (`32-order-export`). This is then the name of the task
+folder and the branch. `/create-task` derives it from the input. The script:
 
 - stops without changes if the worktree path already exists;
 - reuses an existing local branch `<slug>` (with the team's `branch_prefix`
