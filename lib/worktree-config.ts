@@ -5,9 +5,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-import { isTracked } from "./git.mjs";
-import { InvalidRecord, STATE_DIR, WORKTREE_LOCATIONS, parseJsonStrict } from "./managed-state.mjs";
-import { scriptOutputs } from "./script-files.mjs";
+import { isTracked } from "./git.ts";
+import { InvalidRecord, STATE_DIR, WORKTREE_LOCATIONS, parseJsonStrict } from "./managed-state.ts";
+import { scriptOutputs } from "./script-files.ts";
 
 export const WORKTREE_SKILL = "setup-worktree";
 export const WORKTREE_CONFIG_PATH = `${STATE_DIR}/worktree.json`;

@@ -1,4 +1,4 @@
-// Settings files. The installer's registry (lib/settings.mjs) reuses these rows and
+// Settings files. The installer's registry (lib/settings.ts) reuses these rows and
 // swaps in its full validators; the shape checks here stay self-contained so the
 // installed script can report broken settings without the toolkit package.
 

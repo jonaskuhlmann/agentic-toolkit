@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { parseCliArgs } from "../bin/agentic-toolkit.mjs";
+import { parseCliArgs } from "../bin/agentic-toolkit.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const REPOSITORY = fileURLToPath(new URL("..", import.meta.url));
 const BASELINE_REF = "v1.5.0";
 

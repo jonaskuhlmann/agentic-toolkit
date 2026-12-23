@@ -14,10 +14,10 @@ import {
   settingsFindings,
   validateTestManagement,
 } from "../core/bin/workspace.ts";
-import { RECORD_PATH, TOOLKIT_VERSION, parseJsonStrict } from "./managed-state.mjs";
-import { PROJECT_CONFIG_PATH, validateProject } from "./project-config.mjs";
-import { WORKSPACE_CONFIG_PATH, validateRepositories } from "./workspace-config.mjs";
-import { WORKTREE_CONFIG_PATH, WORKTREE_REPOS_PATTERN, validateBootstrap } from "./worktree-config.mjs";
+import { RECORD_PATH, TOOLKIT_VERSION, parseJsonStrict } from "./managed-state.ts";
+import { PROJECT_CONFIG_PATH, validateProject } from "./project-config.ts";
+import { WORKSPACE_CONFIG_PATH, validateRepositories } from "./workspace-config.ts";
+import { WORKTREE_CONFIG_PATH, WORKTREE_REPOS_PATTERN, validateBootstrap } from "./worktree-config.ts";
 
 export { TEST_MANAGEMENT_PATH, settingsFindings, validateTestManagement };
 

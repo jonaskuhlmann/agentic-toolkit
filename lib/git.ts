@@ -2,9 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 
-import { ManagedStateError } from "./managed-state.mjs";
-import { runProcess } from "./process.mjs";
-import { expandHome, resolveLoose } from "./profiles.mjs";
+import { ManagedStateError } from "./managed-state.ts";
+import { runProcess } from "./process.ts";
+import { expandHome, resolveLoose } from "./profiles.ts";
 
 /** Run git -C root with arguments; return {status, stdout, stderr}. */
 export function git(root, ...args) {

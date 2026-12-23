@@ -8,7 +8,7 @@
 // Ctrl+C rejects with CancelledError; a blank required value cancels as well.
 import { createInterface } from "node:readline";
 
-import { CancelledError, UiError, createTerminal } from "./terminal.mjs";
+import { CancelledError, UiError, createTerminal } from "./terminal.ts";
 
 const normalize = (choices) => choices.map((choice) => (typeof choice === "string" ? { value: choice } : choice));
 const labelOf = (choice) => choice.label ?? choice.value;

@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { describeStep, executeStructure, planStructure } from "../lib/structure-plan.mjs";
-import { deriveName } from "../lib/workspace-config.mjs";
+import { describeStep, executeStructure, planStructure } from "../lib/structure-plan.ts";
+import { deriveName } from "../lib/workspace-config.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 
 let scratch;
 let env;

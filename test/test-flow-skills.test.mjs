@@ -12,7 +12,7 @@ import { join, relative, sep } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { listHosts, loadProfile } from "../lib/profiles.mjs";
+import { listHosts, loadProfile } from "../lib/profiles.ts";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const SKILLS_ROOT = join(TOOLKIT, "core", "skills");

@@ -9,17 +9,17 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { HOST_DIRS } from "../core/bin/worktree.ts";
-import { InvalidRecord, loadLocalPreferences, sha256 } from "../lib/managed-state.mjs";
-import { loadProfile } from "../lib/profiles.mjs";
+import { InvalidRecord, loadLocalPreferences, sha256 } from "../lib/managed-state.ts";
+import { loadProfile } from "../lib/profiles.ts";
 import {
   detectBootstrap,
   readBootstrap,
   resolveLocation,
   serializeBootstrap,
   validateBootstrap,
-} from "../lib/worktree-config.mjs";
+} from "../lib/worktree-config.ts";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
 const WORKTREE_FILES = [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.ts"];
 

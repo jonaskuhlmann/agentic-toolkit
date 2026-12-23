@@ -15,7 +15,7 @@
   },
   "type": "module",
   "bin": {
-    "agentic-toolkit": "bin/agentic-toolkit.mjs"
+    "agentic-toolkit": "bin/agentic-toolkit.ts"
   },
   "scripts": {
     "test": "bun test --timeout 60000"

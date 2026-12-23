@@ -3,9 +3,9 @@
 // nothing is applied to or managed in the target.
 import { existsSync, readFileSync } from "node:fs";
 
-import { ApprovalRequired, ManagedStateError, applyWrite, parseApprovals, resolveDestination, sha256 } from "./managed-state.mjs";
-import { previewWrite } from "./preview.mjs";
-import { TOOLKIT_ROOT, collectOutputs, expandHome, isWithin, resolveLoose } from "./profiles.mjs";
+import { ApprovalRequired, ManagedStateError, applyWrite, parseApprovals, resolveDestination, sha256 } from "./managed-state.ts";
+import { previewWrite } from "./preview.ts";
+import { TOOLKIT_ROOT, collectOutputs, expandHome, isWithin, resolveLoose } from "./profiles.ts";
 
 export class GenerationError extends ManagedStateError {
   constructor(message) {

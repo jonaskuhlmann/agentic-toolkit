@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { listHosts, loadProfile } from "../lib/profiles.mjs";
+import { listHosts, loadProfile } from "../lib/profiles.ts";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const GUIDE_PATH = "docs/role-scenarios.md";

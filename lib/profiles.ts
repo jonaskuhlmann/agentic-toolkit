@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { MODEL_TIERS, TOOL_GROUPS, renderRole, roleExtension } from "./roles.mjs";
+import { MODEL_TIERS, TOOL_GROUPS, renderRole, roleExtension } from "./roles.ts";
 
 export const TOOLKIT_ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 export const PROFILE_ROOT = join(TOOLKIT_ROOT, "profiles");

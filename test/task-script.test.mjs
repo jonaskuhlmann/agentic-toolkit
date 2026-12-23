@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { LIFECYCLE, STATES, localDate, transition, validateStatus } from "../core/bin/task.ts";
 import { git, gitEnv } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const SOURCE = fileURLToPath(new URL("../core/bin/task.ts", import.meta.url));
 const USER = "Test User";
 

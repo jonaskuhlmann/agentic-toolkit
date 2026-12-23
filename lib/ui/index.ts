@@ -1,7 +1,7 @@
 // Prompt layer for the installer: TUI on a terminal, plain prompts otherwise.
-import { plainPrompts, tuiPrompts } from "./prompts.mjs";
-import { box, colorDiff, createSpinner, stepHeader } from "./render.mjs";
-import { CancelledError, UiError, colorEnabled, interruptible, isInteractive, styler } from "./terminal.mjs";
+import { plainPrompts, tuiPrompts } from "./prompts.ts";
+import { box, colorDiff, createSpinner, stepHeader } from "./render.ts";
+import { CancelledError, UiError, colorEnabled, interruptible, isInteractive, styler } from "./terminal.ts";
 
 export { CancelledError, UiError };
 

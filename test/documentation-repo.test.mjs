@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { listedPrimaryName } from "../lib/join.mjs";
+import { listedPrimaryName } from "../lib/join.ts";
 import { git, gitEnv, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const AUTHORIZED = ["--non-interactive", "--authorize"];
 const TOOLKIT_DIRS = [".agentic-toolkit", ".claude"];
 

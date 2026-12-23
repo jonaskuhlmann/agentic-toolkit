@@ -6,7 +6,7 @@
 // pick the action from the flags without a question.
 import { existsSync } from "node:fs";
 
-import { describeSettingsFindings } from "./settings.mjs";
+import { describeSettingsFindings } from "./settings.ts";
 import {
   ROLE_EXPLANATIONS,
   defaultRoot,
@@ -16,7 +16,7 @@ import {
   repositoryPath,
   roleChangePlan,
   selfRepository,
-} from "./workspace-config.mjs";
+} from "./workspace-config.ts";
 
 export class RerunError extends Error {}
 

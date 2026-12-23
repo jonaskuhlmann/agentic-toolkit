@@ -10,11 +10,11 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CliError, parseCliArgs, run } from "../bin/agentic-toolkit.mjs";
-import { applyWrite, sha256 } from "../lib/managed-state.mjs";
-import { collectOutputs, loadProfile } from "../lib/profiles.mjs";
+import { CliError, parseCliArgs, run } from "../bin/agentic-toolkit.ts";
+import { applyWrite, sha256 } from "../lib/managed-state.ts";
+import { collectOutputs, loadProfile } from "../lib/profiles.ts";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
 
@@ -332,7 +332,7 @@ function updatedToolkit() {
   for (const host of HOSTS) cpSync(join(TOOLKIT, "profiles", host, "profile.json"), join(copy, "profiles", host, "profile.json"));
   appendFileSync(join(copy, "core/skills/create-task/SKILL.md"), "\nUpdated wording from toolkit v2.\n");
   unlinkSync(join(copy, "core/skills/describe-pr/references/show-me.md"));
-  return join(copy, "bin/agentic-toolkit.mjs");
+  return join(copy, "bin/agentic-toolkit.ts");
 }
 
 function installThenUpdate() {

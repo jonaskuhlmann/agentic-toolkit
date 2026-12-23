@@ -1,5 +1,5 @@
 // Review previews: unified diff plus before/after hashes of existing files.
-import { sha256 } from "./managed-state.mjs";
+import { sha256 } from "./managed-state.ts";
 
 function splitLinesKeepEnds(text) {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];

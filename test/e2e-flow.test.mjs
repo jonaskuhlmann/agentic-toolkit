@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { parseCliArgs, run } from "../bin/agentic-toolkit.mjs";
-import { CancelledError } from "../lib/ui/index.mjs";
+import { parseCliArgs, run } from "../bin/agentic-toolkit.ts";
+import { CancelledError } from "../lib/ui/index.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const AUTHORIZED = ["--non-interactive", "--authorize"];
 
 let scratch;

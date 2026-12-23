@@ -5,9 +5,9 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { cloneRepository, initRepository, isRepositoryRoot } from "./git.mjs";
-import { CancelledError } from "./ui/terminal.mjs";
-import { DEFAULT_BRANCH, WORKSPACE_FOLDERS } from "./workspace-config.mjs";
+import { cloneRepository, initRepository, isRepositoryRoot } from "./git.ts";
+import { CancelledError } from "./ui/terminal.ts";
+import { DEFAULT_BRANCH, WORKSPACE_FOLDERS } from "./workspace-config.ts";
 
 export const MODES = ["single", "workspace"];
 

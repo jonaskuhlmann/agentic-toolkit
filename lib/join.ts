@@ -5,9 +5,9 @@
 // optional skills, so those questions are skipped too.
 import { basename } from "node:path";
 
-import { PROJECT_CONFIG_PATH, readProject } from "./project-config.mjs";
-import { describeSettingsFindings } from "./settings.mjs";
-import { WORKSPACE_CONFIG_PATH, documentationEntry, planRepositories, readWorkspace, selfRepository } from "./workspace-config.mjs";
+import { PROJECT_CONFIG_PATH, readProject } from "./project-config.ts";
+import { describeSettingsFindings } from "./settings.ts";
+import { WORKSPACE_CONFIG_PATH, documentationEntry, planRepositories, readWorkspace, selfRepository } from "./workspace-config.ts";
 
 export class JoinError extends Error {}
 

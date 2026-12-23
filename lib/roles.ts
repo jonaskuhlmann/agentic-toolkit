@@ -4,7 +4,7 @@
 // bytes depend on, so output stays byte-identical to the Python baseline.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 
-import { ProfileError, resolveToolkitSource } from "./profiles.mjs";
+import { ProfileError, resolveToolkitSource } from "./profiles.ts";
 
 // Characters for which Python's str.isspace() is true.
 const PY_WHITESPACE =

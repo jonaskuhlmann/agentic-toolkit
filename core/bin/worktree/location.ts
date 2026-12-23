@@ -76,7 +76,7 @@ export function codeRepository(workspace: WorkspaceHandle | null, name: string) 
   return { name, root: realpathSync(entry.path) };
 }
 
-/** Directory receiving <slug> worktrees; mirrors resolveLocation in lib/worktree-config.mjs. */
+/** Directory receiving <slug> worktrees; mirrors resolveLocation in lib/worktree-config.ts. */
 export function locationDir(root: string, local: Local, workspace: WorkspaceHandle | null = null, code: string | null = null) {
   if (local.worktree_location === "workspace") {
     if (!workspace) throw new WorktreeError("workspace location requires a workspace context");

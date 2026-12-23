@@ -1,6 +1,6 @@
 // Output building blocks: progress header, box, colored diff lines and spinner.
 // Each takes a styler; with color disabled the output is plain text.
-import { CancelledError, interruptible, stripAnsi } from "./terminal.mjs";
+import { CancelledError, interruptible, stripAnsi } from "./terminal.ts";
 
 /** Progress header, for example "Step 3/8 · Repositories". */
 export function stepHeader(style, index, total, label) {

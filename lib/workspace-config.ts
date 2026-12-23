@@ -20,10 +20,10 @@ import {
   validUrl,
   validateWorkspace,
 } from "../core/bin/workspace.ts";
-import { git, remoteHead } from "./git.mjs";
-import { InvalidRecord, STATE_DIR, parseJsonStrict } from "./managed-state.mjs";
-import { TOOLKIT_ROOT, expandHome, resolveLoose } from "./profiles.mjs";
-import { scriptOutputs } from "./script-files.mjs";
+import { git, remoteHead } from "./git.ts";
+import { InvalidRecord, STATE_DIR, parseJsonStrict } from "./managed-state.ts";
+import { TOOLKIT_ROOT, expandHome, resolveLoose } from "./profiles.ts";
+import { scriptOutputs } from "./script-files.ts";
 
 export const WORKSPACE_CONFIG_PATH = `${STATE_DIR}/workspace.json`;
 export const WORKSPACE_SCRIPT_PATH = `${STATE_DIR}/bin/workspace.ts`;

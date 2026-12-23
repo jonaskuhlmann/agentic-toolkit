@@ -7,8 +7,8 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { validBranch } from "../core/bin/workspace.ts";
-import { InvalidRecord, STATE_DIR, parseJsonStrict } from "./managed-state.mjs";
-import { listHosts, loadProfile } from "./profiles.mjs";
+import { InvalidRecord, STATE_DIR, parseJsonStrict } from "./managed-state.ts";
+import { listHosts, loadProfile } from "./profiles.ts";
 
 export const PROJECT_CONFIG_PATH = `${STATE_DIR}/project.json`;
 export const PROJECT_SCHEMA_VERSION = 1;

@@ -1,6 +1,6 @@
 // Next steps printed after a completed setup (PRD R15): the folder to open, the
 // first commit or a commit hint (R11), opening the host and starting a task.
-import { WORKTREE_SCRIPT_PATH } from "./worktree-config.mjs";
+import { WORKTREE_SCRIPT_PATH } from "./worktree-config.ts";
 
 const HOSTS = {
   "claude-code": { open: (root) => `cd ${root} && claude`, task: "/create-task" },

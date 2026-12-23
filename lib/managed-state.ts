@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { TOOLKIT_ROOT, isWithin, resolveLoose } from "./profiles.mjs";
+import { TOOLKIT_ROOT, isWithin, resolveLoose } from "./profiles.ts";
 
 export const STATE_DIR = ".agentic-toolkit";
 export const RECORD_PATH = `${STATE_DIR}/managed.json`;

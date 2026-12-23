@@ -3,8 +3,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { STATE_DIR } from "./managed-state.mjs";
-import { TOOLKIT_ROOT } from "./profiles.mjs";
+import { STATE_DIR } from "./managed-state.ts";
+import { TOOLKIT_ROOT } from "./profiles.ts";
 
 const SOURCE = join(TOOLKIT_ROOT, "core", "bin");
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderNextSteps } from "../lib/next-steps.mjs";
+import { renderNextSteps } from "../lib/next-steps.ts";
 
 test("a source repository cloned and switched to own in one run gets one worktree step", () => {
   const text = renderNextSteps({

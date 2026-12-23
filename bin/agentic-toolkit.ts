@@ -7,14 +7,14 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { runGeneration } from "../lib/generate.mjs";
-import { checkIgnore, commitPaths, findGitRoot, isTracked } from "../lib/git.mjs";
-import { MODES, StructureError, describeStep, executeStructure, isComplete, planStructure } from "../lib/structure-plan.mjs";
-import { TargetError, describeTarget, detectTarget } from "../lib/target-state.mjs";
-import { buildInstallPlan } from "../lib/install-plan.mjs";
-import { JoinError, describeJoin, joinedWorkspace, listedPrimaryName } from "../lib/join.mjs";
-import { renderNextSteps } from "../lib/next-steps.mjs";
-import { ACTION_STEPS, RerunError, chooseAction, convertible, describeRemoval, installedWorkspace, prepareAction, removeRepositories, settingsHeader } from "../lib/rerun.mjs";
+import { runGeneration } from "../lib/generate.ts";
+import { checkIgnore, commitPaths, findGitRoot, isTracked } from "../lib/git.ts";
+import { MODES, StructureError, describeStep, executeStructure, isComplete, planStructure } from "../lib/structure-plan.ts";
+import { TargetError, describeTarget, detectTarget } from "../lib/target-state.ts";
+import { buildInstallPlan } from "../lib/install-plan.ts";
+import { JoinError, describeJoin, joinedWorkspace, listedPrimaryName } from "../lib/join.ts";
+import { renderNextSteps } from "../lib/next-steps.ts";
+import { ACTION_STEPS, RerunError, chooseAction, convertible, describeRemoval, installedWorkspace, prepareAction, removeRepositories, settingsHeader } from "../lib/rerun.ts";
 import {
   LOCAL_PATH,
   ManagedConflict,
@@ -32,11 +32,11 @@ import {
   serializePreferences,
   sha256,
   writeBytes,
-} from "../lib/managed-state.mjs";
-import { previewWrite, summarizeNewFiles } from "../lib/preview.mjs";
-import { runProcess } from "../lib/process.mjs";
-import { PROJECT_CONFIG_PATH, projectFor, projectOutputs, readProject } from "../lib/project-config.mjs";
-import { ProfileError, TOOLKIT_ROOT, expandHome, isWithin, listHosts, loadProfile, resolveLoose } from "../lib/profiles.mjs";
+} from "../lib/managed-state.ts";
+import { previewWrite, summarizeNewFiles } from "../lib/preview.ts";
+import { runProcess } from "../lib/process.ts";
+import { PROJECT_CONFIG_PATH, projectFor, projectOutputs, readProject } from "../lib/project-config.ts";
+import { ProfileError, TOOLKIT_ROOT, expandHome, isWithin, listHosts, loadProfile, resolveLoose } from "../lib/profiles.ts";
 import {
   WORKTREE_CONFIG_PATH,
   WORKTREE_IGNORE_CONTENT,
@@ -52,7 +52,7 @@ import {
   validateBootstrap,
   worktreeIgnorePath,
   worktreeOutputs,
-} from "../lib/worktree-config.mjs";
+} from "../lib/worktree-config.ts";
 import {
   PRIMARY_ROLES,
   ROLE_EXPLANATIONS,
@@ -78,8 +78,8 @@ import {
   teamWrites,
   validateRepositories,
   workspaceOutputs,
-} from "../lib/workspace-config.mjs";
-import { CancelledError, UiError, createUi } from "../lib/ui/index.mjs";
+} from "../lib/workspace-config.ts";
+import { CancelledError, UiError, createUi } from "../lib/ui/index.ts";
 import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.ts";
 
 const USAGE = `usage: agentic-toolkit [target] [--operation setup|generate] [--host HOST]

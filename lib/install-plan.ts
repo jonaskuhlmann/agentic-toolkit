@@ -13,8 +13,8 @@ import {
   resolveDestination,
   serializeRecord,
   sha256,
-} from "./managed-state.mjs";
-import { collectOutputs } from "./profiles.mjs";
+} from "./managed-state.ts";
+import { collectOutputs } from "./profiles.ts";
 
 function readCurrent(root, destination) {
   const path = resolveDestination(root, destination);

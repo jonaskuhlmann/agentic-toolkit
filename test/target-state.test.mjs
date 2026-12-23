@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
-import { TargetError, describeTarget, detectTarget } from "../lib/target-state.mjs";
+import { TargetError, describeTarget, detectTarget } from "../lib/target-state.ts";
 
 let scratch;
 
