@@ -166,6 +166,12 @@ terminal and by piped plain-text runs. Still manual: a full interactive run
 with `bunx` against a missing path in a real terminal, and a join run on
 a second folder.
 
+`test/live/session.mjs` runs `runSession` with a real Claude Code and a real
+deny list in a throwaway folder. It uses quota and a login, so it is started by
+hand and never in CI. Its head comment lists the options. It shows that the
+denials take effect, that normal work still succeeds, and that the time limit
+leaves no process behind.
+
 These checks establish file formats, local CLI behavior and the delivery path on
 Linux. They do not prove native host discovery, role delegation or runtime
 execution, and Windows and macOS are untested. See
