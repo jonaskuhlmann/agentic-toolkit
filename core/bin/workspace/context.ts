@@ -5,13 +5,26 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
+import { errorMessage } from "../shared/errors.ts";
 import { entryExists, isObject, realOrSelf } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
 import { DEFAULT_INDEX_FILE, PRIMARY_ROLES, ROLE_DIRS, validateWorkspace } from "./config.ts";
+import type { RepositoryEntry } from "./config.ts";
 import { WorkspaceError } from "./errors.ts";
 
+/** A listed repository with its location; self marks this checkout. */
+export type WorkspaceRepository = RepositoryEntry & { self: boolean; path: string };
+export type WorkspaceContext = {
+  root: string; workspaceRoot: string; rootLayout: boolean; indexFile: string;
+  repositories: WorkspaceRepository[]; self: WorkspaceRepository;
+};
+/** Local state of a clone, from local refs only. */
+export type Inspection =
+  | { state: "missing"; commit?: undefined; branch?: undefined; ahead?: undefined; behind?: undefined }
+  | { state: "present"; commit: string | null; branch: string; ahead: number | null; behind: number | null };
+
 /** Directory of a listed repository below the workspace root. */
-export function repositoryPath(workspaceRoot, entry) {
+export function repositoryPath(workspaceRoot: string, entry: RepositoryEntry) {
   return join(workspaceRoot, ROLE_DIRS[entry.role], entry.name);
 }
 
@@ -20,7 +33,7 @@ export function repositoryPath(workspaceRoot, entry) {
  * repos/<name> is this root, else the one named like this root's directory. The
  * documentation entry is matched first, then the own entries.
  */
-export function findSelf(repositories, root, workspaceRoot) {
+export function findSelf(repositories: RepositoryEntry[], root: string, workspaceRoot: string) {
   // Root layout: the workspace root is this checkout, which is the documentation repository.
   if (isRootLayout(workspaceRoot, root)) return documentationEntry(repositories);
   for (const role of PRIMARY_ROLES) {
@@ -33,17 +46,17 @@ export function findSelf(repositories, root, workspaceRoot) {
 }
 
 /** True when the workspace root is the checkout itself (the documentation repository as root). */
-export function isRootLayout(workspaceRoot, root) {
+export function isRootLayout(workspaceRoot: string, root: string) {
   return realOrSelf(workspaceRoot) === realOrSelf(root);
 }
 
 /** The listed documentation repository, or null (1.1.0 workspaces list none). */
-export function documentationEntry(repositories) {
+export function documentationEntry(repositories: RepositoryEntry[]) {
   return repositories.find((entry) => entry.role === "documentation") ?? null;
 }
 
 /** Main working-tree root, also when invoked from a linked worktree. */
-export function mainRoot(cwd) {
+export function mainRoot(cwd: string) {
   const top = git(cwd, "rev-parse", "--show-toplevel");
   if (top.status !== 0) throw new WorkspaceError(`not inside a Git working tree: ${cwd}`);
   const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
@@ -53,11 +66,11 @@ export function mainRoot(cwd) {
   return realpathSync(dirname(common.stdout));
 }
 
-export function readJson(path, label) {
+export function readJson(path: string, label: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new WorkspaceError(`cannot read ${label}: ${error.message}`);
+    throw new WorkspaceError(`cannot read ${label}: ${errorMessage(error)}`);
   }
 }
 
@@ -65,7 +78,7 @@ export function readJson(path, label) {
  * Load the workspace context of the main checkout: personal workspace root, listed
  * repositories with their paths, and the entry for this checkout.
  */
-export function loadContext(root, local = null) {
+export function loadContext(root: string, local: unknown = null): WorkspaceContext {
   const localPath = join(root, ".agentic-toolkit", "local.json");
   if (local === null) {
     if (!existsSync(localPath)) throw new WorkspaceError("no .agentic-toolkit/local.json; run agentic-toolkit setup with --worktree-location workspace");
@@ -98,11 +111,11 @@ export function loadContext(root, local = null) {
     self: entry === self,
     path: entry === self ? root : repositoryPath(workspaceRoot, entry),
   }));
-  return { root, workspaceRoot, rootLayout, indexFile, repositories: entries, self: entries.find((entry) => entry.self) };
+  return { root, workspaceRoot, rootLayout, indexFile, repositories: entries, self: entries[repositories.indexOf(self)] };
 }
 
 /** Current commit, branch, and ahead/behind against origin/<branch> from local refs only. */
-export function inspect(entry) {
+export function inspect(entry: { path: string; branch: string }): Inspection {
   if (!entryExists(entry.path)) return { state: "missing" };
   const head = git(entry.path, "rev-parse", "--verify", "--quiet", "HEAD^{commit}");
   const branch = git(entry.path, "branch", "--show-current");

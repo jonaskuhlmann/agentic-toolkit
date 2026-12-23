@@ -12,7 +12,9 @@ import { mkdirSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
 import { ScriptError } from "../shared/errors.ts";
+import type { Out } from "../shared/output.ts";
 import { WORKSPACE_FOLDERS } from "./config.ts";
+import type { WorkspaceContext } from "./context.ts";
 import { WorkspaceError } from "./errors.ts";
 import { leftBehindMaps, writeIndex } from "./index-map.ts";
 import { WORKSPACE_LOCK_PATH, readWorkspaceLock, writeWorkspaceLock } from "./lock-file.ts";
@@ -24,9 +26,12 @@ import { requireIgnored, rootLayoutProbes } from "./root-layout.ts";
  * and regenerate the workspace map (INDEX.md or index_file). Each failing repository is reported and left unchanged.
  * mode "lock" then writes workspace.lock.json when every repository synced; mode
  * "locked" brings every locked repository to its recorded commit instead of the tip.
- * @returns {number} count of failed repositories (and, for "lock", unlockable ones)
+ * Returns the count of failed repositories (and, for "lock", unlockable ones).
  */
-export function sync(context, { out = (text) => process.stdout.write(text), mode = null, now = new Date() } = {}) {
+export function sync(
+  context: WorkspaceContext,
+  { out = (text) => process.stdout.write(text), mode = null, now = new Date() }: { out?: Out; mode?: "lock" | "locked" | null; now?: Date } = {},
+) {
   if (isWithinPath(context.workspaceRoot, context.root) && !context.rootLayout) {
     throw new WorkspaceError(`workspace root must be outside this repository: ${context.workspaceRoot}`);
   }
@@ -66,7 +71,7 @@ export function sync(context, { out = (text) => process.stdout.write(text), mode
   return failures;
 }
 
-export function isWithinPath(child, parent) {
+export function isWithinPath(child: string, parent: string) {
   const rest = relative(parent, child);
   return rest === "" || (!rest.startsWith("..") && !isAbsolute(rest));
 }

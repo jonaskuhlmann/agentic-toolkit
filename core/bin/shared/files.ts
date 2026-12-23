@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 
-export function entryExists(path) {
+export function entryExists(path: string) {
   try {
     lstatSync(path);
     return true;
@@ -10,13 +10,13 @@ export function entryExists(path) {
   }
 }
 
-export function isObject(value) {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export const toPosix = (path) => path.split(sep).join("/");
+export const toPosix = (path: string) => path.split(sep).join("/");
 
-export function realOrSelf(path) {
+export function realOrSelf(path: string) {
   try {
     return realpathSync(path);
   } catch {
@@ -24,7 +24,7 @@ export function realOrSelf(path) {
   }
 }
 
-export function isRegularFile(path) {
+export function isRegularFile(path: string) {
   try {
     const stat = lstatSync(path);
     return stat.isFile() && !stat.isSymbolicLink();
@@ -33,7 +33,7 @@ export function isRegularFile(path) {
   }
 }
 
-export function within(child, parent) {
+export function within(child: string, parent: string) {
   const rest = relative(parent, child);
   return rest === "" || (!rest.startsWith("..") && !isAbsolute(rest));
 }

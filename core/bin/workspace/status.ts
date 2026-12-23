@@ -1,9 +1,10 @@
+import type { Out } from "../shared/output.ts";
 import { inspect } from "./context.ts";
+import type { WorkspaceContext } from "./context.ts";
 import { describeSettingsRow, inspectSettingsFiles, readManagedRecord, settingsFindings } from "./settings.ts";
-import { sync } from "./sync.ts";
 
 /** Print path, branch, commit and ahead/behind (local refs, no fetch) per repository. */
-export function status(context, { out = (text) => process.stdout.write(text) } = {}) {
+export function status(context: WorkspaceContext, { out = (text) => process.stdout.write(text) }: { out?: Out } = {}) {
   out(`workspace root: ${context.workspaceRoot}\n`);
   for (const entry of context.repositories) {
     const state = inspect(entry);

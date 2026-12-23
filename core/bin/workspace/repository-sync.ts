@@ -2,10 +2,12 @@ import { dirname } from "node:path";
 
 import { entryExists, realOrSelf } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
+import type { WorkspaceRepository } from "./context.ts";
 import { WorkspaceError } from "./errors.ts";
+import type { Pin } from "./lock-file.ts";
 
 /** Clone a missing repository or fast-forward an existing clone; return a result line or throw. */
-export function syncRepository(entry) {
+export function syncRepository(entry: WorkspaceRepository) {
   const label = `${entry.name} (${entry.role})`;
   if (!entryExists(entry.path)) {
     if (git(dirname(entry.path), "check-ref-format", "--branch", entry.branch).status !== 0) {
@@ -21,7 +23,7 @@ export function syncRepository(entry) {
   }
   // This checkout keeps its own state: setup has just written files into it and a
   // task may run from it, so its problems are reported, never fixed or blocking.
-  const skip = (reason) => {
+  const skip = (reason: string) => {
     if (entry.self) return `not fast-forwarded: ${label} (this repository) ${reason}`;
     throw new WorkspaceError(`${label}: ${reason}; nothing changed in ${entry.path}`);
   };
@@ -57,12 +59,12 @@ export function syncRepository(entry) {
 }
 
 /** True when commit is an ancestor of (or equal to) target in the repository at path. */
-export function isAncestor(path, commit, target) {
+export function isAncestor(path: string, commit: string, target: string) {
   return git(path, "merge-base", "--is-ancestor", commit, target).status === 0;
 }
 
 /** The locked commit when it exists locally and is on origin/<branch>; else null. */
-export function lockedCommitOnOrigin(path, branch, commit) {
+export function lockedCommitOnOrigin(path: string, branch: string, commit: string) {
   if (git(path, "cat-file", "-e", `${commit}^{commit}`).status !== 0) return null;
   const upstream = `refs/remotes/origin/${branch}`;
   if (git(path, "rev-parse", "--verify", "--quiet", `${upstream}^{commit}`).status !== 0) return null;
@@ -74,7 +76,7 @@ export function lockedCommitOnOrigin(path, branch, commit) {
  * branch there; an existing clone on the listed branch is fast-forwarded up to it.
  * A clone ahead of the lock or diverged from it is reported and left unchanged.
  */
-export function syncToLocked(entry, pin) {
+export function syncToLocked(entry: WorkspaceRepository, pin: Pin) {
   const label = `${entry.name} (${entry.role})`;
   const short = pin.commit.slice(0, 12);
   if (!entryExists(entry.path)) {
@@ -95,7 +97,7 @@ export function syncToLocked(entry, pin) {
   if (top.status !== 0 || realOrSelf(top.stdout) !== realOrSelf(entry.path)) {
     throw new WorkspaceError(`${label}: ${entry.path} exists but is not the root of a Git working tree`);
   }
-  const unchanged = (reason) => new WorkspaceError(`${label}: ${reason}; nothing changed in ${entry.path}`);
+  const unchanged = (reason: string) => new WorkspaceError(`${label}: ${reason}; nothing changed in ${entry.path}`);
   const branch = git(entry.path, "branch", "--show-current").stdout;
   if (branch !== entry.branch) throw unchanged(`is on ${branch ? `branch ${branch}` : "a detached HEAD"}, not ${entry.branch}`);
   if (git(entry.path, "status", "--porcelain").stdout) throw unchanged("has local changes");
