@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { TOOLKIT_VERSION } from "../lib/managed-state.mjs";
+import { TOOLKIT_VERSION } from "../lib/state/record.ts";
 import {
   SETTINGS,
   TEST_MANAGEMENT_PATH,
@@ -18,7 +18,7 @@ import {
   settingsFindings,
   validateTestManagement,
   versionDrift,
-} from "../lib/settings.mjs";
+} from "../lib/settings.ts";
 import { git, gitEnv } from "./fixtures/workspace-repos.mjs";
 
 const TEMPLATE = fileURLToPath(new URL(

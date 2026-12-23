@@ -16,7 +16,7 @@ test("package.json declares identity, engines and no dependencies", () => {
   assert.deepEqual(PACKAGE.engines, { bun: ">=1.3.3" });
   assert.deepEqual(PACKAGE.scripts, { test: "bun test --timeout 60000" });
   assert.match(PACKAGE.version, /^\d+\.\d+\.\d+$/);
-  assert.deepEqual(PACKAGE.bin, { "agentic-toolkit": "bin/agentic-toolkit.mjs" });
+  assert.deepEqual(PACKAGE.bin, { "agentic-toolkit": "bin/agentic-toolkit.ts" });
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies"]) {
     assert.equal(PACKAGE[field], undefined, field);
   }

@@ -11,11 +11,11 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { MODEL_TIERS, TOOL_GROUPS, pyJsonDumps, renderRole, roleContent, roleExtension } from "../lib/roles.mjs";
-import { ProfileError, collectOutputs, loadProfile } from "../lib/profiles.mjs";
+import { MODEL_TIERS, TOOL_GROUPS, pyJsonDumps, renderRole, roleContent, roleExtension } from "../lib/roles.ts";
+import { ProfileError, collectOutputs, loadProfile } from "../lib/profiles.ts";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
-const BIN = join(TOOLKIT, "bin", "agentic-toolkit.mjs");
+const BIN = join(TOOLKIT, "bin", "agentic-toolkit.ts");
 // Skills renamed after the baseline, with their renamed files. The baseline keys
 // are translated to the new paths, so unchanged files of a renamed skill stay
 // byte-identical to the baseline. create-tdd and iterate-tdd follow HumanLayer's
@@ -606,7 +606,7 @@ describe("model tiers", () => {
       copy = mkdtempSync(join(tmpdir(), "agentic-toolkit-tiers-"));
       for (const part of ["lib", "core"]) cpSync(join(TOOLKIT, part), join(copy, part), { recursive: true });
       cpSync(join(TOOLKIT, "profiles"), join(copy, "profiles"), { recursive: true });
-      profiles = await import(pathToFileURL(join(copy, "lib", "profiles.mjs")).href);
+      profiles = await import(pathToFileURL(join(copy, "lib", "profiles.ts")).href);
     });
 
     after(() => {
@@ -626,7 +626,7 @@ describe("model tiers", () => {
     test("renderRole writes no model line for an untiered role", async () => {
       // Every shipped role is tiered, so the untiered case uses a scratch role source.
       writeFileSync(join(copy, "core", "agents", "untiered-role.md"), '---\nname: "untiered-role"\ndescription: "d"\n---\n\nbody\n');
-      const roles = await import(pathToFileURL(join(copy, "lib", "roles.mjs")).href);
+      const roles = await import(pathToFileURL(join(copy, "lib", "roles.ts")).href);
       const profile = { roleFormat: "claude-agent", modelTiers: { fast: "haiku", standard: "sonnet" } };
       const content = roles.renderRole(profile, "untiered-role", "core/agents/untiered-role.md").toString("utf8");
       assert.equal(content, '---\nname: "untiered-role"\ndescription: "d"\n---\n\nbody\n');

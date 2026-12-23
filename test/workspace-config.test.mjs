@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
 import { findSelf, isoWithOffset, validBranch, validIndexFile, validUrl } from "../core/bin/workspace.ts";
-import { InvalidRecord, loadLocalPreferences } from "../lib/managed-state.mjs";
-import { resolveLocation } from "../lib/worktree-config.mjs";
+import { InvalidRecord } from "../lib/state/errors.ts";
+import { loadLocalPreferences } from "../lib/state/preferences.ts";
+import { resolveLocation } from "../lib/worktree-config.ts";
 import {
   defaultBranch,
   defaultRoot,
@@ -35,7 +36,7 @@ import {
   targetRepository,
   teamWrites,
   validateRepositories,
-} from "../lib/workspace-config.mjs";
+} from "../lib/workspace-config.ts";
 
 const entry = (name, role = "reference", url = `https://git.example/${name}.git`, branch = "main") => ({ name, url, branch, role });
 

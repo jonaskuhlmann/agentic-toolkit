@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { parseCliArgs, run } from "../bin/agentic-toolkit.mjs";
-import { RerunError, convertible, flagsDecide, menuChoices, removeRepositories } from "../lib/rerun.mjs";
+import { parseCliArgs, run } from "../bin/agentic-toolkit.ts";
+import { RerunError, convertible, flagsDecide, menuChoices, removeRepositories } from "../lib/rerun.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const AUTHORIZED = ["--non-interactive", "--authorize"];
 const BASELINE = JSON.parse(readFileSync(new URL("./fixtures/baseline-manifest.json", import.meta.url), "utf8"));
 const MENU = /installation found; choose an action \[update\] \(choices: add, remove, role, sync, update, settings, convert, exit;/m;

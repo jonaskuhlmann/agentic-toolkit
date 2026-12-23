@@ -11,14 +11,14 @@ import { PassThrough, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CancelledError, UiError, createUi } from "../lib/ui/index.mjs";
-import { box, colorDiff, createSpinner, middleEllipsis } from "../lib/ui/render.mjs";
-import { CURSOR_HIDE, CURSOR_SHOW, hasColorCodes, interruptible, stripAnsi, styler } from "../lib/ui/terminal.mjs";
-import { runProcess } from "../lib/process.mjs";
+import { CancelledError, UiError, createUi } from "../lib/ui/index.ts";
+import { box, colorDiff, createSpinner, middleEllipsis } from "../lib/ui/render.ts";
+import { CURSOR_HIDE, CURSOR_SHOW, hasColorCodes, interruptible, stripAnsi, styler } from "../lib/ui/terminal.ts";
+import { runProcess } from "../lib/process.ts";
 import { gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 import { EventEmitter } from "node:events";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const KEYS = { up: "\x1b[A", down: "\x1b[B", enter: "\r", space: " ", ctrlC: "\x03", backspace: "\x7f" };
 const ESCAPE = /\x1b/;
 

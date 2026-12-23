@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { InvalidRecord } from "../lib/managed-state.mjs";
+import { InvalidRecord } from "../lib/state/errors.ts";
 import {
   PROJECT_CONFIG_PATH,
   projectFor,
@@ -17,10 +17,10 @@ import {
   readProject,
   serializeProject,
   validateProject,
-} from "../lib/project-config.mjs";
+} from "../lib/project-config.ts";
 import { git, gitEnv } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const VALID = Object.freeze({ schema_version: 1, hosts: ["claude-code"], skills: ["setup-worktree"], branch_prefix: "" });
 
 let scratch;

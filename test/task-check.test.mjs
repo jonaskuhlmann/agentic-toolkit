@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { CHECK_EXIT, compareVersions, runCheck } from "../core/bin/task.ts";
 import { git, gitEnv, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const SKILLS = fileURLToPath(new URL("../core/skills", import.meta.url));
 const USER = "Test User";
 const SLUG = "order-export";

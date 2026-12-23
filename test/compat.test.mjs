@@ -4,16 +4,16 @@
 // workspace.json and local.json, and every 1.5.0 flag is accepted.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { parseCliArgs } from "../bin/agentic-toolkit.mjs";
+import { parseCliArgs } from "../bin/agentic-toolkit.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const REPOSITORY = fileURLToPath(new URL("..", import.meta.url));
 const BASELINE_REF = "v1.5.0";
 
@@ -126,6 +126,67 @@ describe("1.5.0 compatibility", () => {
     const menu = runBin(BIN, [workspace], "exit\n");
     assert.equal(menu.status, 0, menu.stderr + menu.stdout);
     assert.match(menu.stdout, /installation found; choose an action \[update\] \(choices: add, remove, role, sync, update, settings, exit;/);
+  });
+
+  /** A 1.5.0 single-repository target for claude-code; returns its arguments. */
+  function setUpOld() {
+    const root = join(scratch, "project");
+    git(scratch, ["init", "-q", "-b", "main", root], env);
+    const args = [root, "--operation", "setup", "--host", "claude-code", "--non-interactive", "--authorize"];
+    const old = runBin(baseline.bin, args);
+    assert.equal(old.status, 0, old.stderr + old.stdout);
+    return { root, args };
+  }
+
+  test("a script of 1.5.0 deleted before the update no longer stops it and leaves the record", () => {
+    const { root, args } = setUpOld();
+    const record = join(root, ".agentic-toolkit/managed.json");
+    assert.ok(Object.hasOwn(JSON.parse(readFileSync(record, "utf8")).files, ".agentic-toolkit/bin/task.mjs"));
+    unlinkSync(join(root, ".agentic-toolkit/bin/task.mjs"));
+    const preview = runBin(BIN, args.filter((value) => value !== "--authorize"));
+    assert.doesNotMatch(preview.stdout + preview.stderr, /managed file is missing/);
+    updateWith(args);
+    const files = JSON.parse(readFileSync(record, "utf8")).files;
+    assert.equal(Object.hasOwn(files, ".agentic-toolkit/bin/task.mjs"), false);
+    assert.ok(Object.hasOwn(files, ".agentic-toolkit/bin/task.ts"));
+  });
+
+  test("own files that still call the old scripts are named with file, line and new call, and stay unchanged", () => {
+    const { root, args } = setUpOld();
+    const claude = [
+      "# Team", "",
+      "Start with node .agentic-toolkit/bin/workspace.mjs sync and then node .agentic-toolkit/bin/task.mjs status x.",
+      "Or call node ./.agentic-toolkit/bin/worktree.mjs.",
+      "Run node .agentic-toolkit/bin/workspace.mjs sync again; node .agentic-toolkit/bin/workspace.mjs sync twice in one line.",
+    ].join("\n");
+    const skill = ".claude/skills/own-skill/steps/run.md";
+    mkdirSync(join(root, ".claude/skills/own-skill/steps"), { recursive: true });
+    writeFileSync(join(root, "CLAUDE.md"), claude);
+    writeFileSync(join(root, skill), "```\nnode .agentic-toolkit/bin/worktree.mjs list\n```\n");
+    const before = [bytes(join(root, "CLAUDE.md")), bytes(join(root, skill))];
+    const preview = runBin(BIN, args.filter((value) => value !== "--authorize"));
+    const expected = [
+      "CLAUDE.md:3 still calls node .agentic-toolkit/bin/workspace.mjs; use bun .agentic-toolkit/bin/workspace.ts",
+      "CLAUDE.md:3 still calls node .agentic-toolkit/bin/task.mjs; use bun .agentic-toolkit/bin/task.ts",
+      "CLAUDE.md:4 still names .agentic-toolkit/bin/worktree.mjs; use bun .agentic-toolkit/bin/worktree.ts",
+      "CLAUDE.md:5 still calls node .agentic-toolkit/bin/workspace.mjs; use bun .agentic-toolkit/bin/workspace.ts",
+      `${skill}:2 still calls node .agentic-toolkit/bin/worktree.mjs; use bun .agentic-toolkit/bin/worktree.ts`,
+    ];
+    assert.equal(preview.stdout.split("\n").filter((line) => / still (calls|names) /.test(line)).join("\n"), expected.join("\n"), preview.stdout);
+    assert.ok(preview.stdout.startsWith(`${expected.join("\n")}\n`), "the notice opens the output");
+    const applied = updateWith(args);
+    assert.match(applied.stdout, /CLAUDE\.md:3 still calls/);
+    assert.ok(bytes(join(root, "CLAUDE.md")).equals(before[0]) && bytes(join(root, skill)).equals(before[1]), "files unchanged");
+  });
+
+  test("the notice shows again when there is nothing to change, with exit 0", () => {
+    const { root, args } = setUpOld();
+    writeFileSync(join(root, "AGENTS.md"), "Use `node .agentic-toolkit/bin/task.mjs status`.\n");
+    updateWith(args);
+    const again = runBin(BIN, args.filter((value) => value !== "--authorize"));
+    assert.equal(again.status, 0, again.stderr + again.stdout);
+    assert.match(again.stdout, /^AGENTS\.md:1 still calls node \.agentic-toolkit\/bin\/task\.mjs; use bun \.agentic-toolkit\/bin\/task\.ts\n/);
+    assert.match(again.stdout, /Nothing to change: \d+ managed files are current\./);
   });
 
   test("every 1.5.0 flag is accepted", () => {

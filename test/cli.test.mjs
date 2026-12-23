@@ -10,11 +10,12 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CliError, parseCliArgs, run } from "../bin/agentic-toolkit.mjs";
-import { applyWrite, sha256 } from "../lib/managed-state.mjs";
-import { collectOutputs, loadProfile } from "../lib/profiles.mjs";
+import { CliError, parseCliArgs, run } from "../bin/agentic-toolkit.ts";
+import { sha256 } from "../lib/state/record.ts";
+import { applyWrite } from "../lib/state/writes.ts";
+import { collectOutputs, loadProfile } from "../lib/profiles.ts";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
 
@@ -50,6 +51,17 @@ function walk(directory) {
 // bootstrap question follows. Then "Show the details?" for the new files (answer no),
 // the diff approvals and the apply confirmation.
 const WORKTREE_DEFAULTS = "\n\nn\n";
+
+test("a freshly set up target shows no notice about old calls, on setup or on the second run", () => {
+  const args = [root, "--operation", "setup", "--host", "claude-code", "--non-interactive", "--authorize"];
+  const first = invoke(args);
+  assert.equal(first.status, 0, first.stderr + first.stdout);
+  assert.doesNotMatch(first.stdout, /still (calls|names)/);
+  const again = invoke(args.filter((value) => value !== "--authorize"));
+  assert.equal(again.status, 0, again.stderr + again.stdout);
+  assert.match(again.stdout, /Nothing to change/);
+  assert.doesNotMatch(again.stdout, /still (calls|names)/);
+});
 
 test("target-only first use prompts, saves and applies", () => {
   const result = invoke([root], `copilot-vscode\n${WORKTREE_DEFAULTS}y\n`);
@@ -332,7 +344,7 @@ function updatedToolkit() {
   for (const host of HOSTS) cpSync(join(TOOLKIT, "profiles", host, "profile.json"), join(copy, "profiles", host, "profile.json"));
   appendFileSync(join(copy, "core/skills/create-task/SKILL.md"), "\nUpdated wording from toolkit v2.\n");
   unlinkSync(join(copy, "core/skills/describe-pr/references/show-me.md"));
-  return join(copy, "bin/agentic-toolkit.mjs");
+  return join(copy, "bin/agentic-toolkit.ts");
 }
 
 function installThenUpdate() {

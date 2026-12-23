@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { previewWrite, summarizeNewFiles, unifiedDiff } from "../lib/preview.mjs";
+import { previewWrite, summarizeNewFiles, unifiedDiff } from "../lib/preview.ts";
 
 // Expected diffs were produced with Python 3 difflib.unified_diff(a.splitlines(True),
 // b.splitlines(True), fromfile="a/f", tofile="b/f") on 12 November 2026.

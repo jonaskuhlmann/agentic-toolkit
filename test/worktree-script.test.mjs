@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { git as fixtureGit, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const MARKER_COMMAND = "bun -e \"require('fs').writeFileSync('bootstrapped.txt', process.cwd())\"";
 
 let scratch;

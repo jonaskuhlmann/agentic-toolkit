@@ -9,17 +9,19 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { HOST_DIRS } from "../core/bin/worktree.ts";
-import { InvalidRecord, loadLocalPreferences, sha256 } from "../lib/managed-state.mjs";
-import { loadProfile } from "../lib/profiles.mjs";
+import { InvalidRecord } from "../lib/state/errors.ts";
+import { loadLocalPreferences } from "../lib/state/preferences.ts";
+import { sha256 } from "../lib/state/record.ts";
+import { loadProfile } from "../lib/profiles.ts";
 import {
   detectBootstrap,
   readBootstrap,
   resolveLocation,
   serializeBootstrap,
   validateBootstrap,
-} from "../lib/worktree-config.mjs";
+} from "../lib/worktree-config.ts";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
 const WORKTREE_FILES = [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.ts"];
 
@@ -158,6 +160,14 @@ describe("setup with the worktree workflow (default)", () => {
     }
     assert.deepEqual(readJson(".agentic-toolkit/local.json"), { host: "claude-code" });
     assert.doesNotMatch(result.stdout, /bootstrap/);
+  });
+
+  test("--no-worktree stops when a deselected worktree file was deleted by hand", () => {
+    assert.equal(setup(["--host", "claude-code", "--non-interactive", "--authorize"]).status, 0);
+    rmSync(join(root, ".agentic-toolkit/bin/worktree.ts"));
+    const result = setup(["--host", "claude-code", "--no-worktree", "--non-interactive", "--authorize"]);
+    assert.equal(result.status, 2, result.stderr + result.stdout);
+    assert.match(result.stdout, /^approval or resolution required: managed file is missing; refusing to recreate without resolution: \.agentic-toolkit\/bin\/worktree\.ts$/m);
   });
 
   test("worktree flags with --no-worktree are rejected before writes", () => {
