@@ -1,4 +1,4 @@
-// Installed .agentic-toolkit/bin/task.mjs, status commands (structure outline Phase 4)
+// Installed .agentic-toolkit/bin/task.ts, status commands (structure outline Phase 4)
 // and the bind command (Phase 5).
 // Real setup installs the script into a scratch repository outside the toolkit; the
 // installed copy runs with HOME overridden and a repository-local Git user name.
@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { LIFECYCLE, STATES, localDate, transition, validateStatus } from "../core/bin/task.mjs";
+import { LIFECYCLE, STATES, localDate, transition, validateStatus } from "../core/bin/task.ts";
 import { git, gitEnv } from "./fixtures/workspace-repos.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
-const SOURCE = fileURLToPath(new URL("../core/bin/task.mjs", import.meta.url));
+const SOURCE = fileURLToPath(new URL("../core/bin/task.ts", import.meta.url));
 const USER = "Test User";
 
 let scratch;
@@ -37,7 +37,7 @@ before(() => {
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 function task(...args) {
-  return spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.mjs"), ...args], { cwd: root, encoding: "utf8", env });
+  return spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), ...args], { cwd: root, encoding: "utf8", env });
 }
 
 /** Create tasks/<slug>/ with an optional numbered task artifact; return its path. */
@@ -54,9 +54,9 @@ const today = () => localDate();
 
 describe("installation", () => {
   test("default setup installs the script byte-identical to the source and records it", () => {
-    assert.ok(readFileSync(join(root, ".agentic-toolkit/bin/task.mjs")).equals(readFileSync(SOURCE)));
+    assert.ok(readFileSync(join(root, ".agentic-toolkit/bin/task.ts")).equals(readFileSync(SOURCE)));
     const record = JSON.parse(readFileSync(join(root, ".agentic-toolkit/managed.json"), "utf8"));
-    assert.ok(".agentic-toolkit/bin/task.mjs" in record.files);
+    assert.ok(".agentic-toolkit/bin/task.ts" in record.files);
   });
 });
 
@@ -189,7 +189,7 @@ describe("status --state", () => {
     task("status", "unknown-state", "--init");
     const result = task("status", "unknown-state", "--state", "reviewing");
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /^usage: task\.mjs status/m);
+    assert.match(result.stderr, /^usage: task\.ts status/m);
     assert.match(result.stderr, /unknown state: reviewing/);
     assert.equal(readStatus("unknown-state").state, "captured");
   });
@@ -198,7 +198,7 @@ describe("status --state", () => {
     taskDir("no-status");
     const result = task("status", "no-status", "--state", "research");
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /has no status\.json; create it with: task\.mjs status no-status --init/);
+    assert.match(result.stderr, /has no status\.json; create it with: task\.ts status no-status --init/);
     assert.equal(existsSync(statusPath("no-status")), false);
   });
 });
@@ -297,7 +297,7 @@ describe("legacy frontmatter", () => {
     taskDir("template-capture", template);
     const result = task("status", "template-capture");
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /has no status\.json; create it with: task\.mjs status template-capture --init/);
+    assert.match(result.stderr, /has no status\.json; create it with: task\.ts status template-capture --init/);
   });
 
   test("an unknown legacy status is reported", () => {
@@ -384,8 +384,8 @@ describe("bind", () => {
       [["bind", "refused", "team-docs"], /team-docs is listed as documentation/],
       [["bind", "refused", "unknown"], /unknown is not listed in \.agentic-toolkit\/workspace\.json/],
       [["bind", "refused", "product-a", "--branch", "bad..name"], /invalid branch name: bad\.\.name/],
-      [["bind", "refused", "product-a", "--rebind"], /^usage: task\.mjs/m],
-      [["bind", "refused"], /^usage: task\.mjs/m],
+      [["bind", "refused", "product-a", "--rebind"], /^usage: task\.ts/m],
+      [["bind", "refused"], /^usage: task\.ts/m],
       [["bind", "refused", "product-a", "--state", "plan"], /bind takes only --branch and --rebind/],
       [["status", "refused", "--branch", "x"], /--branch and --rebind apply only to bind/],
     ];
@@ -404,7 +404,7 @@ describe("bind", () => {
     taskDir("unbound");
     const missing = task("bind", "unbound", "product-a");
     assert.equal(missing.status, 2);
-    assert.match(missing.stderr, /has no status\.json; create it with: task\.mjs status unbound --init/);
+    assert.match(missing.stderr, /has no status\.json; create it with: task\.ts status unbound --init/);
   });
 
   test("a legacy task gets its status.json with the binding", () => {
@@ -463,7 +463,7 @@ describe("bind without a repository (single repository)", () => {
     const worktree = join(root, ".claude", "worktrees", "mirror-bind");
     git(root, ["worktree", "add", "-q", "-b", "mirror-bind", worktree], env);
     try {
-      const result = spawnSync(process.execPath, [join(worktree, ".agentic-toolkit/bin/task.mjs"), "bind", "mirror-bind"], { cwd: worktree, encoding: "utf8", env });
+      const result = spawnSync(process.execPath, [join(worktree, ".agentic-toolkit/bin/task.ts"), "bind", "mirror-bind"], { cwd: worktree, encoding: "utf8", env });
       assert.equal(result.status, 0, result.stderr + result.stdout);
       assert.match(result.stdout, /^also in .+:$/m);
       const inWorktree = JSON.parse(readFileSync(join(worktree, "tasks", "mirror-bind", "status.json"), "utf8"));

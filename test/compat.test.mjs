@@ -4,7 +4,7 @@
 // workspace.json and local.json, and every 1.5.0 flag is accepted.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
@@ -48,6 +48,16 @@ describe("1.5.0 compatibility", () => {
   const runBin = (bin, args, input = "") => spawnSync(process.execPath, [bin, ...args], { input, encoding: "utf8", env });
   const bytes = (path) => (existsSync(path) ? readFileSync(path) : null);
 
+  /** The 1.5.0 .mjs scripts are gone and the new task.ts runs in the target. */
+  function assertScriptsSwitched(root) {
+    const scripts = readdirSync(join(root, ".agentic-toolkit/bin"), { recursive: true });
+    assert.deepEqual(scripts.filter((name) => name.endsWith(".mjs")), []);
+    mkdirSync(join(root, "tasks/demo"), { recursive: true });
+    git(root, ["config", "user.name", "Compat Dev"], env);
+    const task = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), "status", "demo", "--init"], { cwd: root, encoding: "utf8", env });
+    assert.equal(task.status, 0, task.stderr + task.stdout);
+  }
+
   /**
    * Update a 1.5.0 target with this code using the same 1.5.0 arguments: one
    * non-interactive preview, then its approvals; a second run changes nothing.
@@ -69,6 +79,7 @@ describe("1.5.0 compatibility", () => {
     const again = runBin(BIN, flags);
     assert.equal(again.status, 0, again.stderr + again.stdout);
     assert.match(again.stdout, /Nothing to change: \d+ managed files are current\./);
+    assertScriptsSwitched(flags[0]);
     return applied;
   }
 

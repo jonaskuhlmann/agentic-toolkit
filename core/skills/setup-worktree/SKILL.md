@@ -121,7 +121,7 @@ default `INDEX.md`). Setup lists the repositories in the
 shared, committed `.agentic-toolkit/workspace.json`; being listed there authorizes
 cloning. Agents never edit `workspace.json` or write into `refs/`. To add a
 repository, the user extends that list (or reruns setup with `--workspace-repo`);
-the next `bun .agentic-toolkit/bin/workspace.mjs sync` or task start clones it.
+the next `bun .agentic-toolkit/bin/workspace.ts sync` or task start clones it.
 
 If the script exists, inspect its branch, path, source-ref, copy, and setup
 conventions as evidence. Propose only compatible location and bootstrap values;
@@ -148,7 +148,7 @@ without stashing or overwriting local changes. Preview with the dry run, which
 changes nothing:
 
 ```text
-bun .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>] --dry-run
+bun .agentic-toolkit/bin/worktree.ts <task-slug> [--from <starting-ref>] --dry-run
 ```
 
 Show repository, location, resulting path, branch action (reuse an existing
@@ -160,7 +160,7 @@ switch branches.
 With explicit authorization, run the same command without `--dry-run`:
 
 ```text
-bun .agentic-toolkit/bin/worktree.mjs <task-slug> [--from <starting-ref>]
+bun .agentic-toolkit/bin/worktree.ts <task-slug> [--from <starting-ref>]
 ```
 
 The script stops without changes when the path exists. It reuses an existing
@@ -176,8 +176,8 @@ Without a Documentation Repo, the script also records the task binding: when
 check of the task skills can verify this worktree. The main checkout's own copy of
 `status.json`, when present, gets the same binding as an uncommitted change, so
 the check also blocks from there. The dry run names that binding. Without
-a `status.json` the script only prints the `task.mjs status <task-slug> --init` and
-`task.mjs bind <task-slug> --branch <task-branch>` next steps. Name the recorded
+a `status.json` the script only prints the `task.ts status <task-slug> --init` and
+`task.ts bind <task-slug> --branch <task-branch>` next steps. Name the recorded
 binding, or the missing one, in the result.
 
 For the `workspace` location the script first syncs the workspace with the user's
@@ -186,7 +186,7 @@ existing clones. A dirty clone, another branch or a diverged clone stops the sta
 before any branch or worktree is created. After creating the worktree it writes
 `tasks/<task-slug>/refs.lock` with the commit of every reference repository and
 its path relative to the worktree root; an existing lock stays unchanged.
-`--no-sync` skips sync and lock. `bun .agentic-toolkit/bin/workspace.mjs status`
+`--no-sync` skips sync and lock. `bun .agentic-toolkit/bin/workspace.ts status`
 shows each clone's path, branch and commit. The `--list-stale` option of the
 worktree script prints `git worktree remove` commands for worktrees whose branch
 is merged into the default branch; it removes nothing, and no listed command runs

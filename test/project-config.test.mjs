@@ -113,7 +113,7 @@ test("the installed worktree script takes the in-repository host directory from 
   const install = spawnSync(process.execPath, [BIN, root, "--operation", "setup", "--host", "claude-code", "--worktree-location", "repo",
     "--non-interactive", "--authorize"], { encoding: "utf8", env });
   assert.equal(install.status, 0, install.stderr + install.stdout);
-  const run = () => spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/worktree.mjs"), "preview", "--dry-run"], { cwd: root, encoding: "utf8", env });
+  const run = () => spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/worktree.ts"), "preview", "--dry-run"], { cwd: root, encoding: "utf8", env });
   const fallback = run();
   assert.equal(fallback.status, 0, fallback.stderr + fallback.stdout);
   assert.match(fallback.stdout, /^worktree: .*\/\.claude\/worktrees\/preview$/m, "1.1.0: host from local.json");

@@ -1,0 +1,43 @@
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { entryExists, toPosix } from "../shared/files.ts";
+import { git } from "../shared/git.ts";
+import { inspect } from "./context.ts";
+import { WorkspaceError } from "./errors.ts";
+import { isoWithOffset, writeFileNew } from "./lock-file.ts";
+import { sync } from "./sync.ts";
+
+export const LOCK_NAME = "refs.lock";
+
+/**
+ * Write <task-dir>/refs.lock with the current commit of every reference repository and
+ * its path relative to the task's working-tree root. An existing lock stays untouched.
+ * @returns {string} "written" or "unchanged"
+ */
+export function lock(context, taskDirectory, { out = (text) => process.stdout.write(text), now = new Date() } = {}) {
+  if (!existsSync(taskDirectory) || !lstatSync(taskDirectory).isDirectory()) {
+    throw new WorkspaceError(`task directory does not exist: ${taskDirectory}`);
+  }
+  const top = git(taskDirectory, "rev-parse", "--show-toplevel");
+  if (top.status !== 0) throw new WorkspaceError(`task directory is not inside a Git working tree: ${taskDirectory}`);
+  const worktreeRoot = realpathSync(top.stdout);
+  const path = join(realpathSync(taskDirectory), LOCK_NAME);
+  const shown = toPosix(relative(worktreeRoot, path));
+  if (entryExists(path)) {
+    out(`${LOCK_NAME} exists, unchanged: ${shown}\n`);
+    return "unchanged";
+  }
+  const repositories = {};
+  const paths = {};
+  for (const entry of context.repositories.filter((item) => item.role === "reference")) {
+    const state = inspect(entry);
+    if (!state.commit) throw new WorkspaceError(`reference repository ${entry.name} is missing at ${entry.path}; run workspace.ts sync`);
+    repositories[entry.name] = state.commit;
+    paths[entry.name] = toPosix(relative(worktreeRoot, entry.path));
+  }
+  const record = { synced_at: isoWithOffset(now), repositories, paths };
+  writeFileNew(path, `${JSON.stringify(record, null, 2)}\n`);
+  out(`wrote ${shown}: ${Object.keys(repositories).length} reference commit(s) pinned\n`);
+  return "written";
+}

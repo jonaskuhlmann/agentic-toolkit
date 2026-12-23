@@ -9,14 +9,14 @@ You are iterating on an existing research document based on user feedback.
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## Initial Setup
 
@@ -35,7 +35,7 @@ I'm ready to iterate on researching the codebase. Please provide your research q
 ## Code Repositories in a Documentation Workspace
 
 This checkout is the Documentation Repo when
-`bun .agentic-toolkit/bin/workspace.mjs status` prints a line starting with
+`bun .agentic-toolkit/bin/workspace.ts status` prints a line starting with
 `documentation <name> (this repository)`. It holds the task artifacts but no
 code; the code sources are the `own` repositories that status lists.
 

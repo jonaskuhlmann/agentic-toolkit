@@ -9,14 +9,14 @@ You are creating a phased implementation plan based on research findings and des
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## Input
 
@@ -111,8 +111,8 @@ These are intended to be **illustrative**. Not all work lends itself to this typ
    - Directory naming:
      - With ticket: `tasks/ENG-1478-parent-child-tracking/04-structure-outline-parent-child-tracking.md`
      - Without ticket: `tasks/improve-error-handling/04-structure-outline-error-handling.md`
-   - When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-     `bun .agentic-toolkit/bin/task.mjs status <task-slug> --state outline` from the
+   - When `.agentic-toolkit/bin/task.ts` is installed, record the task state: run
+     `bun .agentic-toolkit/bin/task.ts status <task-slug> --state outline` from the
      working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
      appends the history entry, and never moves a task back. Report its output; if it
      fails, report the failure and do not edit `status.json` by hand. Pass

@@ -7,7 +7,7 @@ repository's root, which normally lies at `<workspace>/repos/<name>/`.
 
 - Workspace map: `../../INDEX.md` lists the repositories, their roles and
   paths, and the rules for agents.
-- Live state: `bun .agentic-toolkit/bin/workspace.mjs status` prints the
+- Live state: `bun .agentic-toolkit/bin/workspace.ts status` prints the
   workspace root and every repository's path, branch and commit.
 - Code repositories lie in `../<repository>/`, reference repositories in
   `../../refs/<repository>/`. Before working with one, read its own
@@ -17,7 +17,7 @@ repository's root, which normally lies at `<workspace>/repos/<name>/`.
   `../../worktrees/` is out of scope unless the user names it.
 - Planning and acceptance run here and write to `tasks/<slug>/`.
   Implementation runs in `../../worktrees/<repository>/<slug>/`, opened with
-  `bun .agentic-toolkit/bin/task.mjs start <slug>`.
+  `bun .agentic-toolkit/bin/task.ts start <slug>`.
 
 The agentic-toolkit installer created this file once, when this repository
 became the team's Documentation Repo. It never updates or deletes it; edit it

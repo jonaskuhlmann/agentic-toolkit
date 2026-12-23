@@ -1,4 +1,4 @@
-// Installed .agentic-toolkit/bin/worktree.mjs (PRD R7, R9, addendum A1; AC-06, AC-08).
+// Installed .agentic-toolkit/bin/worktree.ts (PRD R7, R9, addendum A1; AC-06, AC-08).
 // Each test installs the script with real setup into a temp Git repository outside
 // the toolkit, commits the shared files, and runs the installed copy with HOME overridden.
 import assert from "node:assert/strict";
@@ -62,7 +62,7 @@ function install(location, { host = "claude-code", base, copy = [], commands = [
 }
 
 function script(...args) {
-  return spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/worktree.mjs"), ...args], { cwd: root, encoding: "utf8", env });
+  return spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/worktree.ts"), ...args], { cwd: root, encoding: "utf8", env });
 }
 
 function worktreeCount() {
@@ -151,7 +151,7 @@ describe("collisions and reuse", () => {
     for (const args of [["Bad_Slug"], ["-x"], ["a", "b"], ["ok", "--from", "-HEAD"], ["KEY-111"], ["key-111-Title"], ["KEY-0-title"], ["KEY_111-title"]]) {
       const result = script(...args);
       assert.equal(result.status, 2, args.join(" "));
-      assert.match(result.stderr, /^usage: worktree\.mjs/, `argument error prints usage: ${args.join(" ")}`);
+      assert.match(result.stderr, /^usage: worktree\.ts/, `argument error prints usage: ${args.join(" ")}`);
     }
     const unresolved = script("ok", "--from", "no-such-ref");
     assert.equal(unresolved.status, 2);
@@ -207,7 +207,7 @@ describe("task binding (single repository)", () => {
   /** Commit tasks/<slug>/status.json (a captured task) on main. */
   function commitTask(slug) {
     mkdirSync(join(root, "tasks", slug), { recursive: true });
-    const init = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.mjs"), "status", slug, "--init"], { cwd: root, encoding: "utf8", env });
+    const init = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), "status", slug, "--init"], { cwd: root, encoding: "utf8", env });
     assert.equal(init.status, 0, init.stderr + init.stdout);
     git("add", "tasks");
     git("commit", "-q", "-m", "task");
@@ -229,11 +229,11 @@ describe("task binding (single repository)", () => {
       assert.deepEqual(statusIn(path, "bound-task").binding, { branch: "bound-task", repositories: [] });
       assert.match(result.stdout, /binding\s+no repository yet, branch bound-task/);
       assert.deepEqual(statusIn(root, "bound-task").binding, { branch: "bound-task", repositories: [] }, "the main checkout's copy is bound too");
-      const check = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.mjs"), "check", "bound-task"], { cwd: root, encoding: "utf8", env });
+      const check = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), "check", "bound-task"], { cwd: root, encoding: "utf8", env });
       assert.equal(check.status, 0, check.stderr + check.stdout);
       assert.match(check.stdout, /✓ worktree/);
       rmSync(path, { recursive: true, force: true });
-      const missing = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.mjs"), "check", "bound-task"], { cwd: root, encoding: "utf8", env });
+      const missing = spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), "check", "bound-task"], { cwd: root, encoding: "utf8", env });
       assert.equal(missing.status, 2, "a missing worktree blocks from the main checkout: " + missing.stdout);
     });
   }
@@ -242,7 +242,7 @@ describe("task binding (single repository)", () => {
     install("repo");
     const result = script("plain-task");
     assert.equal(result.status, 0, result.stderr + result.stdout);
-    assert.match(result.stdout, /binding not recorded: tasks\/plain-task\/status\.json does not exist in the new worktree; create it with: bun \.agentic-toolkit\/bin\/task\.mjs status plain-task --init/);
+    assert.match(result.stdout, /binding not recorded: tasks\/plain-task\/status\.json does not exist in the new worktree; create it with: bun \.agentic-toolkit\/bin\/task\.ts status plain-task --init/);
     assert.equal(existsSync(join(root, ".claude/worktrees/plain-task/tasks/plain-task/status.json")), false);
   });
 
@@ -329,7 +329,7 @@ describe("--list-stale", () => {
     assert.match(script("--list-stale").stdout, /No stale worktrees: no linked worktree branch is merged into main\./);
     const misuse = script("x", "--list-stale");
     assert.equal(misuse.status, 2);
-    assert.match(misuse.stderr, /^usage: worktree\.mjs/);
+    assert.match(misuse.stderr, /^usage: worktree\.ts/);
   });
 
   test("a new task branch without own commits is marked as possibly not started", () => {
@@ -361,7 +361,7 @@ describe("workspace location", () => {
     fixtureGit(target, ["commit", "-q", "-m", "install"], env);
   }
 
-  const start = (...args) => spawnSync(process.execPath, [join(target, ".agentic-toolkit/bin/worktree.mjs"), ...args], { cwd: target, encoding: "utf8", env });
+  const start = (...args) => spawnSync(process.execPath, [join(target, ".agentic-toolkit/bin/worktree.ts"), ...args], { cwd: target, encoding: "utf8", env });
   const headOf = (path) => fixtureGit(path, ["rev-parse", "HEAD"], env);
   const lockOf = (slug) => JSON.parse(readFileSync(join(workspace, "worktrees/product-a", slug, "tasks", slug, "refs.lock"), "utf8"));
 
@@ -393,8 +393,8 @@ describe("workspace location", () => {
     assert.equal(lockOf("task-two").repositories["producer-x"], latest);
     assert.equal(lockOf("task-one").repositories["producer-x"], newer);
 
-    // workspace.mjs status works from inside the task worktree
-    const status = spawnSync(process.execPath, [join(path, ".agentic-toolkit/bin/workspace.mjs"), "status"], { cwd: path, encoding: "utf8", env });
+    // workspace.ts status works from inside the task worktree
+    const status = spawnSync(process.execPath, [join(path, ".agentic-toolkit/bin/workspace.ts"), "status"], { cwd: path, encoding: "utf8", env });
     assert.equal(status.status, 0, status.stderr);
     assert.match(status.stdout, new RegExp(`^reference producer-x: ${join(workspace, "refs/producer-x")} on main at ${latest}`, "m"));
   });
@@ -483,8 +483,8 @@ describe("documentation workspace (--repo)", () => {
     fixtureGit(docs, ["commit", "-q", "-m", "install"], env);
   }
 
-  const run = (...args) => spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.mjs"), ...args], { cwd: docs, encoding: "utf8", env });
-  const task = (...args) => spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.mjs"), ...args], { cwd: docs, encoding: "utf8", env });
+  const run = (...args) => spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.ts"), ...args], { cwd: docs, encoding: "utf8", env });
+  const task = (...args) => spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), ...args], { cwd: docs, encoding: "utf8", env });
   const status = (slug) => JSON.parse(readFileSync(join(docs, "tasks", slug, "status.json"), "utf8"));
   const worktree = (repository, slug) => join(workspace, "worktrees", repository, slug);
   const branchOf = (path) => fixtureGit(path, ["branch", "--show-current"], env);

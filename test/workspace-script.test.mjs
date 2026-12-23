@@ -1,4 +1,4 @@
-// Installed .agentic-toolkit/bin/workspace.mjs (PRD addendum A3, R13-R15): clone missing,
+// Installed .agentic-toolkit/bin/workspace.ts (PRD addendum A3, R13-R15): clone missing,
 // fast-forward only, stop on dirty / other branch / diverged, refs.lock, status.
 // Remotes are local bare repositories (plain paths and file:// URLs); no network.
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ function setup(args, input = "") {
 }
 
 function script(...args) {
-  return spawnSync(process.execPath, [join(target, ".agentic-toolkit/bin/workspace.mjs"), ...args], { cwd: target, encoding: "utf8", env });
+  return spawnSync(process.execPath, [join(target, ".agentic-toolkit/bin/workspace.ts"), ...args], { cwd: target, encoding: "utf8", env });
 }
 
 const refFlag = (name, remote, suffix = "") => ["--workspace-repo", `${name}=${remote.bare}${suffix}`];
@@ -106,7 +106,7 @@ describe("workspace setup", () => {
     assert.match(result.stdout, /^ {2}clone: producer-x \(reference, main\): git clone --branch main -- .*remotes\/producer-x\.git .*team\/refs\/producer-x$/m);
     assert.match(result.stdout, /^ {2}clone: producer-y \(reference, main\): git clone --branch main -- file:\/\/.*remotes\/producer-y\.git /m);
     assert.match(result.stdout, /^create: \.agentic-toolkit\/workspace\.json$/m);
-    assert.match(result.stdout, /^create: \.agentic-toolkit\/bin\/workspace\.mjs$/m);
+    assert.match(result.stdout, /^create: \.agentic-toolkit\/bin\/workspace\.ts$/m);
     assert.match(result.stdout, /^cloned: producer-x \(reference\)/m);
     assert.match(result.stdout, /^cloned: producer-y \(reference\)/m);
     assert.match(result.stdout, /^not fast-forwarded: product-a \(own\) \(this repository\) has local changes$/m, "setup output is uncommitted");
@@ -125,11 +125,11 @@ describe("workspace setup", () => {
       host: "claude-code", worktree_location: "workspace", worktree_base: null, workspace_root: workspace,
     });
     const record = JSON.parse(readFileSync(join(target, ".agentic-toolkit/managed.json"), "utf8"));
-    for (const path of [".agentic-toolkit/workspace.json", ".agentic-toolkit/bin/workspace.mjs", ".agentic-toolkit/bin/worktree.mjs"]) {
+    for (const path of [".agentic-toolkit/workspace.json", ".agentic-toolkit/bin/workspace.ts", ".agentic-toolkit/bin/worktree.ts"]) {
       assert.ok(path in record.files, path);
     }
-    assert.ok(readFileSync(join(target, ".agentic-toolkit/bin/workspace.mjs")).equals(
-      readFileSync(fileURLToPath(new URL("../core/bin/workspace.mjs", import.meta.url))),
+    assert.ok(readFileSync(join(target, ".agentic-toolkit/bin/workspace.ts")).equals(
+      readFileSync(fileURLToPath(new URL("../core/bin/workspace.ts", import.meta.url))),
     ));
     const index = readFileSync(join(workspace, "INDEX.md"), "utf8");
     assert.match(index, new RegExp(`\\| producer-x \\| reference \\| \`${refPath("producer-x")}\` \\| main \\| \`${head(refPath("producer-x"))}\``));
@@ -378,7 +378,7 @@ describe("sync", () => {
     for (const args of [[], ["push"], ["lock"], ["status", "extra"]]) {
       const result = script(...args);
       assert.equal(result.status, 2, args.join(" "));
-      assert.match(result.stderr, /^usage: workspace\.mjs/);
+      assert.match(result.stderr, /^usage: workspace\.ts/);
     }
   });
 });
@@ -498,7 +498,7 @@ describe("sync --lock and --locked", () => {
     installWorkspace();
     const missing = script("sync", "--locked");
     assert.equal(missing.status, 2);
-    assert.match(missing.stderr, /no \.agentic-toolkit\/workspace\.lock\.json; run workspace\.mjs sync --lock first/);
+    assert.match(missing.stderr, /no \.agentic-toolkit\/workspace\.lock\.json; run workspace\.ts sync --lock first/);
     writeFileSync(join(target, LOCK), JSON.stringify({ schema_version: 1, locked_at: "x", repositories: { "producer-x": { branch: "main", commit: "abc" } } }));
     const invalid = script("sync", "--locked");
     assert.equal(invalid.status, 2);
@@ -506,15 +506,15 @@ describe("sync --lock and --locked", () => {
     for (const args of [["sync", "--bogus"], ["sync", "--lock", "--locked"]]) {
       const result = script(...args);
       assert.equal(result.status, 2, args.join(" "));
-      assert.match(result.stderr, /^usage: workspace\.mjs sync \[--lock \| --locked\] \| lock <task-dir> \| status\nworkspace: sync takes at most one option: --lock or --locked\n$/);
+      assert.match(result.stderr, /^usage: workspace\.ts sync \[--lock \| --locked\] \| lock <task-dir> \| status\nworkspace: sync takes at most one option: --lock or --locked\n$/);
     }
   });
 
   test("status lists the lock as an optional shared settings file", () => {
     installWorkspace();
-    assert.match(script("status").stdout, /^ {2}missing \.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.mjs sync --lock, shared, optional\)$/m);
+    assert.match(script("status").stdout, /^ {2}missing \.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.ts sync --lock, shared, optional\)$/m);
     assert.equal(script("sync", "--lock").status, 0);
-    assert.match(script("status").stdout, /^ {2}ok {6}\.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.mjs sync --lock, shared\)$/m);
+    assert.match(script("status").stdout, /^ {2}ok {6}\.agentic-toolkit\/workspace\.lock\.json \(written by workspace\.ts sync --lock, shared\)$/m);
   });
 });
 
@@ -561,7 +561,7 @@ describe("lock and status", () => {
     assert.match(result.stdout, new RegExp(`^reference producer-x: ${refPath("producer-x")} on main at ${head(refPath("producer-x"))}; ahead 0, behind 0 of origin/main$`, "m"));
     assert.match(result.stdout, /^own {7}product-a \(this repository\): .* on main at [0-9a-f]{40}; ahead 1, behind 0 of origin\/main$/m);
     rmSync(refPath("producer-y"), { recursive: true, force: true });
-    assert.match(script("status").stdout, /^reference producer-y: missing at .* \(run workspace\.mjs sync\)$/m);
+    assert.match(script("status").stdout, /^reference producer-y: missing at .* \(run workspace\.ts sync\)$/m);
   });
 
   test("status prints a settings block from the registry (Phase 3)", () => {
@@ -575,7 +575,7 @@ describe("lock and status", () => {
       "  missing .agentic-toolkit/project.json (written by the installer, shared, not required here)",
       "  ok      .agentic-toolkit/worktree.json (written by the installer, shared)",
       "  missing .agentic-toolkit/test-management.json (written by create-test-plan, shared, optional)",
-      "  missing .agentic-toolkit/workspace.lock.json (written by workspace.mjs sync --lock, shared, optional)",
+      "  missing .agentic-toolkit/workspace.lock.json (written by workspace.ts sync --lock, shared, optional)",
       "  ok      .agentic-toolkit/local.json (written by the installer, personal): ignored by Git",
       `  toolkit: managed files written by agentic-toolkit ${JSON.parse(readFileSync(join(target, ".agentic-toolkit/managed.json"), "utf8")).toolkit_version}`,
       "",
