@@ -15,18 +15,18 @@ scope is unclear, ask first; document precedence or recency is not approval.
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## Documentation Repo Worktrees
 
-Applies when `node .agentic-toolkit/bin/workspace.mjs status` lists this
+Applies when `bun .agentic-toolkit/bin/workspace.ts status` lists this
 checkout as `documentation`. Otherwise this section does not apply and the
 skill works as described elsewhere.
 
@@ -37,8 +37,8 @@ text, not a limit the host enforces. Follow it exactly:
 ```text
 repositories    = the current phase's Repositories: line
 worktree(repo)  = <workspace root>/worktrees/<repo>/<task-slug>
-                  workspace root from workspace.mjs status, repo and branch from
-                  task.mjs status <task-slug>; the first prompt of task.mjs start
+                  workspace root from workspace.ts status, repo and branch from
+                  task.ts status <task-slug>; the first prompt of task.ts start
                   names the same paths. Never guess a path.
 before 1st edit   read AGENTS.md / CLAUDE.md in worktree(repo); no host loads them here
 paths             absolute, or relative to worktree(repo); never to the session folder
@@ -67,9 +67,9 @@ When invoked:
 4. Begin with Phase 1 (or first unimplemented phase if resuming)
 5. Follow the workflow below
 
-When `.agentic-toolkit/bin/task.mjs` is installed, record the task state before
+When `.agentic-toolkit/bin/task.ts` is installed, record the task state before
 the first phase starts: run
-`node .agentic-toolkit/bin/task.mjs status <task-slug> --state implementing` from the
+`bun .agentic-toolkit/bin/task.ts status <task-slug> --state implementing` from the
 working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
 appends the history entry, and never moves a task back. Report its output; if it
 fails, report the failure and do not edit `status.json` by hand. Pass

@@ -42,7 +42,7 @@ keep the current task active, or cancel. Wait for a clear decision when the star
 ambiguous. For detached HEAD, ask the user to select an existing local branch or
 cancel.
 
-A task worktree that `.agentic-toolkit/bin/worktree.mjs` already created is an
+A task worktree that `.agentic-toolkit/bin/worktree.ts` already created is an
 authorized starting point: the current branch equals the requested task slug,
 and `tasks/<task-slug>/` exists in this working-tree root, possibly holding only
 `refs.lock` and no numbered artifact yet. Show this state, then reuse the current
@@ -83,22 +83,22 @@ collisions with the smallest available suffix, starting at `-2`. Validate the
 branch name with `git check-ref-format --branch <task-slug>`. Do not overwrite an
 existing task directory or branch. Use the Git root, not an editor workspace
 folder, as the location for `tasks/`. In a Documentation Repo only the task
-directory must be free; `worktree.mjs` checks code branch names later.
+directory must be free; `worktree.ts` checks code branch names later.
 
 This checkout is the Documentation Repo when
-`node .agentic-toolkit/bin/workspace.mjs status` prints a line starting with
+`bun .agentic-toolkit/bin/workspace.ts status` prints a line starting with
 `documentation <name> (this repository)`. There, capture directly in
 `tasks/<task-slug>/` on its listed branch (usually `main`) without asking about a
 starting point. Create no task branch and no worktree for the documentation
-repository, and do not run `worktree.mjs` during capture. Code worktrees come
-later with `node .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`;
+repository, and do not run `worktree.ts` during capture. Code worktrees come
+later with `bun .agentic-toolkit/bin/worktree.ts <task-slug> --repo <repository>`;
 name that only as a next step in the handoff. Never capture a task in a code
 worktree.
 
-Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.mjs` is
+Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.ts` is
 installed, an authorized task start creates the task branch together with its
 own worktree, so the current checkout keeps its branch. Preview with
-`node .agentic-toolkit/bin/worktree.mjs <task-slug> --from <default-branch> --dry-run`,
+`bun .agentic-toolkit/bin/worktree.ts <task-slug> --from <default-branch> --dry-run`,
 show the result, and run the same command without `--dry-run` only after the user
 authorizes this start. For the `workspace` location the script first syncs the
 workspace repositories (clones missing ones, fast-forwards the others) and stops
@@ -129,8 +129,8 @@ references. Do not add a `status:` key; the task state lives only in
 other sources were provided. Task files belong to the active working tree root,
 including when that root is an explicitly selected Git worktree.
 
-When `.agentic-toolkit/bin/task.mjs` is installed, create the task status after
-writing the capture: run `node .agentic-toolkit/bin/task.mjs status <task-slug> --init`
+When `.agentic-toolkit/bin/task.ts` is installed, create the task status after
+writing the capture: run `bun .agentic-toolkit/bin/task.ts status <task-slug> --init`
 from the same working-tree root. It writes `tasks/<task-slug>/status.json` with
 state `captured` and the Git user name as responsible person and assignee. Pass
 `--responsible` or `--assignees` only on explicit user request. Report its

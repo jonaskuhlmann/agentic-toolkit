@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { HOST_DIRS } from "../core/bin/worktree.mjs";
+import { HOST_DIRS } from "../core/bin/worktree.ts";
 import { InvalidRecord, loadLocalPreferences, sha256 } from "../lib/managed-state.mjs";
 import { loadProfile } from "../lib/profiles.mjs";
 import {
@@ -21,7 +21,7 @@ import {
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
 const HOSTS = ["claude-code", "copilot-vscode", "codex-cli"];
-const WORKTREE_FILES = [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.mjs"];
+const WORKTREE_FILES = [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.ts"];
 
 let scratch;
 let root;
@@ -189,8 +189,8 @@ describe("setup with the worktree workflow (default)", () => {
       const record = readJson(".agentic-toolkit/managed.json");
       for (const path of WORKTREE_FILES) assert.ok(path in record.files, path);
       assert.equal(`${dir}/worktrees/.gitignore` in record.files, false, "personal ignore file stays out of the shared record");
-      assert.ok(readFileSync(join(root, ".agentic-toolkit/bin/worktree.mjs")).equals(
-        readFileSync(fileURLToPath(new URL("../core/bin/worktree.mjs", import.meta.url))),
+      assert.ok(readFileSync(join(root, ".agentic-toolkit/bin/worktree.ts")).equals(
+        readFileSync(fileURLToPath(new URL("../core/bin/worktree.ts", import.meta.url))),
       ));
       assert.match(result.stdout, /Worktree location: repo \(/);
     }
@@ -250,7 +250,7 @@ describe("setup with the worktree workflow (default)", () => {
 
 describe("bootstrap confirmation", () => {
   const OPTIONAL = ["--host", "claude-code", "--include-optional", "setup-worktree"];
-  const MARKER_COMMAND = "node -e \"require('fs').writeFileSync('command-ran.txt', 'x')\"";
+  const MARKER_COMMAND = "bun -e \"require('fs').writeFileSync('command-ran.txt', 'x')\"";
 
   beforeEach(() => {
     writeFileSync(join(root, "bun.lock"), "lock\n");

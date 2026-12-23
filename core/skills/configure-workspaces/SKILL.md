@@ -107,11 +107,11 @@ Infer a complete proposal from project files and existing toolkit settings.
 - Infer useful bootstrap commands from scripts, package-manager files, Makefile,
     and README. Keep the existing `worktree.json` unless the user asks to change
     it; a change goes through the CLI flags `--worktree-command CMD` (repeatable),
-    which store confirmed commands that `worktree.mjs` later runs in new worktrees.
+    which store confirmed commands that `worktree.ts` later runs in new worktrees.
 - Identify useful local files by name only, including `.env`, `.env.local`,
     `.env.development.local`, and host-local settings. Do not read or copy secrets
     or save globs. A file the user confirms goes through `--worktree-copy PATH`
-    (repeatable, relative path); `worktree.mjs` copies it only when missing.
+    (repeatable, relative path); `worktree.ts` copies it only when missing.
     Each flag replaces only its own list.
 - Keep personal values only in Git-ignored `.agentic-toolkit/local.json`.
 
@@ -130,9 +130,8 @@ For related repositories:
 
 The first response after project inspection must show the complete proposed
 `.agentic-toolkit/local.json` as a fenced `json` block (private review only). Show
-the complete no-write CLI preview (command in Step 4; ask for the toolkit
-package file path if unknown) and all affected shared/generated files, without putting
-personal settings in the shared record. For existing files, show exact diffs and
+the complete no-write CLI preview (command in Step 4) and all affected
+shared/generated files, without putting personal settings in the shared record. For existing files, show exact diffs and
 before/after fingerprints, including local preferences and `.gitignore`. End with
 one short line:
 
@@ -219,14 +218,11 @@ the target, branch, status, current bytes/fingerprints, ignore state, and select
 operation. Changed inputs invalidate approval: refresh the preview and ask again.
 
 Use the existing external CLI; do not hand-edit management records or ask the
-user to edit JSON by hand. Ask for the directory that holds the toolkit package
-file if unknown; do not copy its engine into the target. Run `npx` from that
-directory with the relative `./` file name, because `npx` treats an absolute
-`.tgz` path as a command. An illustrative no-write preview is:
+user to edit JSON by hand. Do not copy its engine into the target. Run it with
+`bunx` from its GitHub repository. An illustrative no-write preview is:
 
 ```text
-cd /path/to/package-directory
-npx --yes ./agentic-toolkit-<version>.tgz /selected/repo --operation setup --host copilot-vscode --worktree-location repo --non-interactive
+bunx github:jonaskuhlmann/agentic-toolkit /selected/repo --operation setup --host copilot-vscode --worktree-location repo --non-interactive
 ```
 
 The preview exits without writes unless authorized; approval-required exit status
@@ -299,7 +295,7 @@ or `$patch` removal. Each target and its exact diffs need separate authorization
 ### Local-file transfer semantics
 
 There is no additive `copyGlobs` merge. A proposal may name useful local files;
-only files the user confirms are stored in `worktree.json`, and `worktree.mjs`
+only files the user confirms are stored in `worktree.json`, and `worktree.ts`
 copies them into a new worktree only when missing there. Configuration itself
 copies nothing; do not propose credentials without explicit privacy review.
 

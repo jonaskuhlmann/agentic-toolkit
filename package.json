@@ -1,6 +1,6 @@
 {
   "name": "agentic-toolkit",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Generates and manages portable agent skills and roles for Claude Code, Copilot in VS Code, and Codex CLI.",
@@ -18,18 +18,9 @@
     "agentic-toolkit": "bin/agentic-toolkit.mjs"
   },
   "scripts": {
-    "test": "node --test",
-    "release:pack": "node scripts/release-pack.mjs"
+    "test": "bun test --timeout 60000"
   },
-  "files": [
-    "bin/",
-    "lib/",
-    "core/",
-    "profiles/*/profile.json",
-    "README.md",
-    "NOTICE"
-  ],
   "engines": {
-    "node": ">=22"
+    "bun": ">=1.3.3"
   }
 }

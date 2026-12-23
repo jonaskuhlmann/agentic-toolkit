@@ -11,14 +11,14 @@ You run the PRD as a guided conversation. You settle the **foundation** - the pr
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## How the conversation works (read this before you start)
 
@@ -83,8 +83,8 @@ Write the doc to `tasks/ENG-XXXX-description/NN-prd-DESCRIPTION.md` (next zero-p
 - A **Problem to Solve** section with your first-draft problem statement
 - Empty **What does business success look like, and how can we measure it?**, **Proposed Solution**, and **Solution Details** headers - built out through the interview
 
-When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-`node .agentic-toolkit/bin/task.mjs status <task-slug> --state design` from the
+When `.agentic-toolkit/bin/task.ts` is installed, record the task state: run
+`bun .agentic-toolkit/bin/task.ts status <task-slug> --state design` from the
 working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
 appends the history entry, and never moves a task back. Report its output; if it
 fails, report the failure and do not edit `status.json` by hand. Pass

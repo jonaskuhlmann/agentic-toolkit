@@ -1,8 +1,8 @@
-// Installed .agentic-toolkit/bin/task.mjs check (documentation-repo-team-setup-config,
+// Installed .agentic-toolkit/bin/task.ts check (documentation-repo-team-setup-config,
 // structure outline Phase 6): each PRD way of breaking alignment, its reported line and
 // exit code, and that Git state changes only through a fix confirmed with "y".
 // Real setup builds a documentation workspace from file:// remotes; the installed copy
-// runs with HOME overridden. Confirmed fixes run in-process (core/bin/task.mjs, the
+// runs with HOME overridden. Confirmed fixes run in-process (core/bin/task.ts, the
 // source of the installed copy) with an injected confirmation, because the test has no
 // terminal; the installed copy proves that a non-interactive --fix never fixes.
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { CHECK_EXIT, compareVersions, runCheck } from "../core/bin/task.mjs";
+import { CHECK_EXIT, compareVersions, runCheck } from "../core/bin/task.ts";
 import { git, gitEnv, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
@@ -55,7 +55,7 @@ function setupWorkspace() {
   mkdirSync(join(docs, "tasks", SLUG), { recursive: true });
   assert.equal(task("status", SLUG, "--init").status, 0);
   for (const repository of ["product-a", "service-b"]) {
-    const created = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.mjs"), SLUG, "--repo", repository], {
+    const created = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.ts"), SLUG, "--repo", repository], {
       cwd: docs, encoding: "utf8", env,
     });
     assert.equal(created.status, 0, created.stderr + created.stdout);
@@ -71,12 +71,12 @@ function useWorkspace() {
 }
 
 function task(...args) {
-  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.mjs"), ...args], { cwd: docs, encoding: "utf8", env });
+  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), ...args], { cwd: docs, encoding: "utf8", env });
 }
 
 /** The installed check with stdin from a pipe (never a terminal). */
 function check(slug = SLUG, ...args) {
-  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.mjs"), "check", slug, ...args], {
+  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), "check", slug, ...args], {
     cwd: docs, encoding: "utf8", env, input: "y\ny\ny\n",
   });
 }
@@ -132,7 +132,7 @@ function assertNoFixWithoutTerminal(expected) {
   assert.deepEqual(gitState(), before);
 }
 
-describe("task.mjs check: in sync", () => {
+describe("task.ts check: in sync", () => {
   useWorkspace();
 
   test("a bound task in a pushed documentation workspace reports every rule ok (exit 0)", () => {
@@ -157,7 +157,7 @@ describe("task.mjs check: in sync", () => {
     mkdirSync(join(docs, "tasks", "unstarted"));
     const unstarted = check("unstarted");
     assert.equal(unstarted.status, CHECK_EXIT.warn);
-    assert.match(unstarted.stdout, /⚠ status {6}tasks\/unstarted\/ has no status\.json; create it with: task\.mjs status unstarted --init$/m);
+    assert.match(unstarted.stdout, /⚠ status {6}tasks\/unstarted\/ has no status\.json; create it with: task\.ts status unstarted --init$/m);
 
     writeFileSync(join(docs, "tasks", "fresh", "status.json"), "{}\n");
     const invalid = check("fresh");
@@ -169,12 +169,12 @@ describe("task.mjs check: in sync", () => {
     for (const args of [["check"], ["check", SLUG, "--state", "plan"], ["check", SLUG, "other"], ["status", SLUG, "--fix"]]) {
       const result = task(...args);
       assert.equal(result.status, 2, args.join(" "));
-      assert.match(result.stderr, /^usage: task\.mjs status/m, args.join(" "));
+      assert.match(result.stderr, /^usage: task\.ts status/m, args.join(" "));
     }
   });
 });
 
-describe("task.mjs check: hard mismatches block", () => {
+describe("task.ts check: hard mismatches block", () => {
   useWorkspace();
 
   test("a worktree on another branch blocks; the switch runs only after y", async () => {
@@ -183,7 +183,7 @@ describe("task.mjs check: hard mismatches block", () => {
     const result = check();
     assert.equal(result.status, CHECK_EXIT.block, result.stderr + result.stdout);
     assert.match(result.stdout, /^ {2}✗ service-b {3}worktree on branch hotfix {2}\(binding: order-export\)$/m);
-    assert.match(result.stdout, /^ {6}fix: switch worktrees\/service-b\/order-export back to order-export {2}\(run task\.mjs check order-export --fix in a terminal; it asks first\)$/m);
+    assert.match(result.stdout, /^ {6}fix: switch worktrees\/service-b\/order-export back to order-export {2}\(run task\.ts check order-export --fix in a terminal; it asks first\)$/m);
     assert.match(result.stdout, /^ {2}→ blocked: 1 hard mismatch\(es\); the task does not continue until they are fixed$/m);
     assert.deepEqual(gitState(), before);
     assertNoFixWithoutTerminal(CHECK_EXIT.block);
@@ -284,7 +284,7 @@ describe("task.mjs check: hard mismatches block", () => {
   });
 });
 
-describe("task.mjs check: drift warns", () => {
+describe("task.ts check: drift warns", () => {
   useWorkspace();
 
   /** A teammate's clone of the documentation repository that pushes a change. */
@@ -382,10 +382,10 @@ describe("task skills run the check at their start", () => {
   test("each task skill carries the one shared paragraph as its first section", () => {
     const shared = section(TASK_SKILLS[0]).match?.[0];
     assert.ok(shared, "the shared section exists");
-    assert.match(shared, /run `node \.agentic-toolkit\/bin\/task\.mjs check <task-slug>`/);
+    assert.match(shared, /run `bun \.agentic-toolkit\/bin\/task\.ts check <task-slug>`/);
     assert.match(shared, /Exit 2 means a hard mismatch[\s\S]*and stop\./);
     assert.match(shared, /Exit 1 means drift: show the\nwarnings to the user and continue\./);
-    assert.match(shared, /`task\.mjs check <task-slug> --fix` in a terminal, which asks before each\./);
+    assert.match(shared, /`task\.ts check <task-slug> --fix` in a terminal, which asks before each\./);
     for (const name of TASK_SKILLS) {
       const { text, match } = section(name);
       assert.equal(match?.[0], shared, `${name}: identical shared section`);
@@ -398,12 +398,12 @@ describe("task skills run the check at their start", () => {
     const listed = new Set(TASK_SKILLS);
     for (const name of readdirSync(SKILLS).filter((entry) => !listed.has(entry))) {
       const path = join(SKILLS, name, "SKILL.md");
-      if (existsSync(path)) assert.doesNotMatch(readFileSync(path, "utf8"), /task\.mjs check/, name);
+      if (existsSync(path)) assert.doesNotMatch(readFileSync(path, "utf8"), /task\.ts check/, name);
     }
   });
 });
 
-describe("task.mjs check: branch-only binding (single repository)", () => {
+describe("task.ts check: branch-only binding (single repository)", () => {
   let single;
   let singleEnv;
   let project;
@@ -422,18 +422,18 @@ describe("task.mjs check: branch-only binding (single repository)", () => {
     assert.equal(setup.status, 0, setup.stderr + setup.stdout);
     mkdirSync(join(project, "tasks", SLUG), { recursive: true });
     const script = (...args) => spawnSync(process.execPath, [join(project, ".agentic-toolkit/bin", args.shift()), ...args], { cwd: project, encoding: "utf8", env: singleEnv });
-    assert.equal(script("task.mjs", "status", SLUG, "--init").status, 0);
+    assert.equal(script("task.ts", "status", SLUG, "--init").status, 0);
     git(project, ["add", "-A"], singleEnv);
     git(project, ["commit", "-q", "-m", "install and task"], singleEnv);
-    const created = script("worktree.mjs", SLUG);
+    const created = script("worktree.ts", SLUG);
     assert.equal(created.status, 0, created.stderr + created.stdout);
   });
   afterEach(() => rmSync(single, { recursive: true, force: true }));
 
   const taskWorktree = () => join(project, ".claude/worktrees", SLUG);
-  const run = (cwd) => spawnSync(process.execPath, [join(project, ".agentic-toolkit/bin/task.mjs"), "check", SLUG], { cwd, encoding: "utf8", env: singleEnv });
+  const run = (cwd) => spawnSync(process.execPath, [join(project, ".agentic-toolkit/bin/task.ts"), "check", SLUG], { cwd, encoding: "utf8", env: singleEnv });
   /**
-   * Commit the worktree's binding on the task branch. worktree.mjs already wrote the same
+   * Commit the worktree's binding on the task branch. worktree.ts already wrote the same
    * binding into the main checkout's copy, so the check blocks there without a merge.
    */
   function shareBinding() {
@@ -476,7 +476,7 @@ describe("task.mjs check: branch-only binding (single repository)", () => {
   test("a closed task is not checked", () => {
     shareBinding();
     git(project, ["worktree", "remove", taskWorktree()], singleEnv);
-    const done = spawnSync(process.execPath, [join(project, ".agentic-toolkit/bin/task.mjs"), "status", SLUG, "--state", "done"], { cwd: project, encoding: "utf8", env: singleEnv });
+    const done = spawnSync(process.execPath, [join(project, ".agentic-toolkit/bin/task.ts"), "status", SLUG, "--state", "done"], { cwd: project, encoding: "utf8", env: singleEnv });
     assert.equal(done.status, 0, done.stderr);
     assert.doesNotMatch(run(project).stdout, /worktree/);
   });

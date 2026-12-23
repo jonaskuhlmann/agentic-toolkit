@@ -62,7 +62,7 @@ test("target-only first use prompts, saves and applies", () => {
   assert.match(result.stdout, /^New files: \d+ skills, \d+ roles, \d+ settings files, \d+ scripts?(, \d+ other files?)?$/m, "summary by area");
   assert.match(result.stdout, /Show the details\? \[y\/N\] /);
   assert.doesNotMatch(result.stdout, /^create: /m, "the new files are listed only on request");
-  for (const path of [".github/skills/setup-worktree/SKILL.md", ".agentic-toolkit/bin/worktree.mjs", ".agentic-toolkit/worktree.json", ".github/worktrees/.gitignore"]) {
+  for (const path of [".github/skills/setup-worktree/SKILL.md", ".agentic-toolkit/bin/worktree.ts", ".agentic-toolkit/worktree.json", ".github/worktrees/.gitignore"]) {
     assert.ok(existsSync(join(root, path)), path);
   }
   assert.ok(existsSync(join(root, ".github/skills/create-task/SKILL.md")));
@@ -173,7 +173,7 @@ test("interactive approval preserves the optional skill selection", () => {
   const result = invoke([root, "--include-optional", "setup-worktree"], "copilot-vscode\n\n\nn\ny\ny\n");
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.ok(existsSync(join(root, ".github/skills/setup-worktree/SKILL.md")));
-  assert.ok(existsSync(join(root, ".agentic-toolkit/bin/worktree.mjs")));
+  assert.ok(existsSync(join(root, ".agentic-toolkit/bin/worktree.ts")));
 });
 
 test("custom worktree base inside the target is rejected before writes", () => {
@@ -243,11 +243,11 @@ test("--no-worktree setup installs no worktree files and asks no worktree questi
   const result = invoke([root, "--no-worktree"], "copilot-vscode\nn\ny\n");
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.doesNotMatch(result.stdout, /Where should task working copies go|bootstrap/);
-  for (const path of [".github/skills/setup-worktree", ".agentic-toolkit/bin/worktree.mjs", ".agentic-toolkit/worktree.json", ".github/worktrees"]) {
+  for (const path of [".github/skills/setup-worktree", ".agentic-toolkit/bin/worktree.ts", ".agentic-toolkit/worktree.json", ".github/worktrees"]) {
     assert.equal(existsSync(join(root, path)), false, path);
   }
   // The task status script is part of every setup (structure outline Phase 4).
-  assert.deepEqual(readdirSync(join(root, ".agentic-toolkit/bin")), ["task.mjs"]);
+  assert.deepEqual(readdirSync(join(root, ".agentic-toolkit/bin")).sort(), ["shared", "task", "task.ts"]);
   assert.deepEqual(JSON.parse(readFileSync(join(root, ".agentic-toolkit/local.json"), "utf8")), { host: "copilot-vscode" });
 });
 

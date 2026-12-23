@@ -9,14 +9,14 @@ You are tasked with conducting comprehensive research across the codebase to ans
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## CRITICAL: YOUR ONLY JOB IS TO DOCUMENT AND EXPLAIN THE CODEBASE AS IT EXISTS TODAY
 
@@ -53,7 +53,7 @@ the research also covers the read-only reference repositories pinned there. Read
 `refs.lock` (the exception to the rule above). `repositories` maps each
 reference repository to its pinned commit, and `paths` maps it to its directory
 relative to the working-tree root (for example `../../../refs/<repository>`).
-`node .agentic-toolkit/bin/workspace.mjs status` prints the absolute paths and
+`bun .agentic-toolkit/bin/workspace.ts status` prints the absolute paths and
 current commits; the workspace map in the workspace root (`index_file` in
 `workspace.json`, default `INDEX.md`) lists them too.
 
@@ -75,7 +75,7 @@ current commits; the workspace map in the workspace root (`index_file` in
 ## Code Repositories in a Documentation Workspace
 
 This checkout is the Documentation Repo when
-`node .agentic-toolkit/bin/workspace.mjs status` prints a line starting with
+`bun .agentic-toolkit/bin/workspace.ts status` prints a line starting with
 `documentation <name> (this repository)`. It holds the task artifacts but no
 code; the code sources are the `own` repositories that status lists.
 
@@ -169,8 +169,8 @@ code; the code sources are the `own` repositories that status lists.
    [read references/research_template.md](references/research_template.md)
 
    - Write the document to `tasks/TASKNAME/NN-research-DESCRIPTION.md`
-   - When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-     `node .agentic-toolkit/bin/task.mjs status <task-slug> --state research` from the
+   - When `.agentic-toolkit/bin/task.ts` is installed, record the task state: run
+     `bun .agentic-toolkit/bin/task.ts status <task-slug> --state research` from the
      working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
      appends the history entry, and never moves a task back. Report its output; if it
      fails, report the failure and do not edit `status.json` by hand. Pass

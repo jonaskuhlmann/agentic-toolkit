@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
-import { findSelf, isoWithOffset, validBranch, validIndexFile, validUrl } from "../core/bin/workspace.mjs";
+import { findSelf, isoWithOffset, validBranch, validIndexFile, validUrl } from "../core/bin/workspace.ts";
 import { InvalidRecord, loadLocalPreferences } from "../lib/managed-state.mjs";
 import { resolveLocation } from "../lib/worktree-config.mjs";
 import {
@@ -301,8 +301,8 @@ describe("orientation file of a documentation repository", () => {
     assert.deepEqual(writes.get("CLAUDE.md"), readFileSync(ORIENTATION_SOURCE));
     const text = writes.get("CLAUDE.md").toString();
     assert.match(text, /^# Team Workspace Orientation\n/);
-    for (const pointer of ["`../../INDEX.md`", "workspace.mjs status", "`CLAUDE.md`, `AGENTS.md` or README",
-      "Another task's worktree", "task.mjs start <slug>"]) {
+    for (const pointer of ["`../../INDEX.md`", "workspace.ts status", "`CLAUDE.md`, `AGENTS.md` or README",
+      "Another task's worktree", "task.ts start <slug>"]) {
       assert.ok(text.includes(pointer), pointer);
     }
     assert.doesNotMatch(text, /team-docs|product-a/, "the template names no repository");

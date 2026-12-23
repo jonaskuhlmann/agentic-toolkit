@@ -9,14 +9,14 @@ You are in the final Plan Writing phase. Convert the structure outline into a co
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## Steps
 
@@ -49,8 +49,8 @@ with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
      and only commands the research or the repository confirms. A phase that
      changes only task artifacts says `Repositories: none`. Later steps read
      both lines as written.
-   - When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-     `node .agentic-toolkit/bin/task.mjs status <task-slug> --state plan` from the
+   - When `.agentic-toolkit/bin/task.ts` is installed, record the task state: run
+     `bun .agentic-toolkit/bin/task.ts status <task-slug> --state plan` from the
      working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
      appends the history entry, and never moves a task back. Report its output; if it
      fails, report the failure and do not edit `status.json` by hand. Pass
@@ -106,13 +106,13 @@ Keep the current branch; branch creation or switching needs explicit authorizati
 
 3. Respond following the selected template exactly. Do not include a summary or other information. Include the local artifact link.
    In a workspace whose `.agentic-toolkit/workspace.json` lists a
-   `documentation` repository and where `.agentic-toolkit/bin/task.mjs` is
+   `documentation` repository and where `.agentic-toolkit/bin/task.ts` is
    installed, also offer the implementation session's start command right
    after the template's command block, to run from the Documentation Repo's
    checkout after plan approval and explicit phase authorization:
 
    ```text
-   node .agentic-toolkit/bin/task.mjs start <task-slug>
+   bun .agentic-toolkit/bin/task.ts start <task-slug>
    ```
 
    It runs the task sync check, opens the host in the Documentation Repo and

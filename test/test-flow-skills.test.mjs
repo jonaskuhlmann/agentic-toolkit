@@ -5,7 +5,7 @@
 // adapter declares each contract operation once, the test run template keeps
 // its parsed structure including the bug items and the retest field, and the shared test-management references are
 // byte-identical in every skill that carries them. The task skills name their
-// task.mjs status call.
+// task.ts status call.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -301,7 +301,7 @@ describe("shared test-management references", () => {
 });
 
 // Task status (structure outline Phase 4): each skill that writes a task
-// artifact or starts a stage names its task.mjs status call with the state it sets.
+// artifact or starts a stage names its task.ts status call with the state it sets.
 describe("task status calls", () => {
   const CALLS = {
     "create-task": "--init",
@@ -316,9 +316,9 @@ describe("task status calls", () => {
   };
 
   for (const [name, call] of Object.entries(CALLS)) {
-    test(`${name}: names task.mjs status ${call}`, () => {
+    test(`${name}: names task.ts status ${call}`, () => {
       const skill = read(name, "SKILL.md").replace(/\s+/g, " ");
-      assert.ok(skill.includes(`\`node .agentic-toolkit/bin/task.mjs status <task-slug> ${call}\``), `${name}: ${call}`);
+      assert.ok(skill.includes(`\`bun .agentic-toolkit/bin/task.ts status <task-slug> ${call}\``), `${name}: ${call}`);
       assert.match(skill, /--responsible` or `--assignees` only on explicit user request/, name);
     });
   }
@@ -349,17 +349,17 @@ describe("plan repositories per phase", () => {
 // Repo without a task worktree, and create-research reads the own repositories
 // under the workspace root only.
 describe("documentation workspace guidance", () => {
-  const DETECTION = "`node .agentic-toolkit/bin/workspace.mjs status` prints a line starting with `documentation <name> (this repository)`";
+  const DETECTION = "`bun .agentic-toolkit/bin/workspace.ts status` prints a line starting with `documentation <name> (this repository)`";
 
   test("create-task captures in tasks/ on the listed branch without a worktree", () => {
     const skill = read("create-task", "SKILL.md").replace(/\s+/g, " ");
     assert.ok(skill.includes(DETECTION), "detection signal");
     assert.ok(skill.includes("capture directly in `tasks/<task-slug>/` on its listed branch"), "capture location");
     assert.ok(skill.includes("Create no task branch and no worktree for the documentation repository"), "no worktree");
-    assert.ok(skill.includes("do not run `worktree.mjs` during capture"), "no worktree.mjs");
-    assert.ok(skill.includes("`node .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`"), "--repo later");
+    assert.ok(skill.includes("do not run `worktree.ts` during capture"), "no worktree.ts");
+    assert.ok(skill.includes("`bun .agentic-toolkit/bin/worktree.ts <task-slug> --repo <repository>`"), "--repo later");
     assert.ok(skill.includes("Never capture a task in a code worktree."), "never in a code worktree");
-    assert.ok(skill.includes("Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.mjs` is installed"), "worktree flow scoped");
+    assert.ok(skill.includes("Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.ts` is installed"), "worktree flow scoped");
   });
 
   test("create-research reads own repositories under the workspace root", () => {
@@ -428,7 +428,7 @@ describe("Documentation Repo rule block", () => {
   test("the section states the per-repository rules", () => {
     const block = blocks[0][1];
     for (const rule of [
-      "workspace.mjs status",
+      "workspace.ts status",
       "`documentation`",
       "Never guess a path",
       "read AGENTS.md / CLAUDE.md in worktree(repo)",

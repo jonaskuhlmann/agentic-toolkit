@@ -1,0 +1,159 @@
+// `start` opens the implementation session of a Documentation Repo task: it runs the
+// check (exit 2 opens nothing), takes the current phase of the latest plan (the first
+// phase with an unchecked box, or --phase), requires every repository of the phase's
+// `Repositories:` line to be bound, and opens the team host. --print prints the command
+// and changes nothing; otherwise the task state moves to implementing before the host
+// starts.
+
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
+
+import { ScriptError } from "../shared/errors.ts";
+import { entryExists, isObject, realOrSelf } from "../shared/files.ts";
+import type { Out } from "../shared/output.ts";
+import { SLUG } from "../shared/task-slug.ts";
+import { readSetting } from "../shared/team-settings.ts";
+import type { WorkspaceContext } from "../workspace/context.ts";
+import { mainRootOf } from "./bind.ts";
+import { CHECK_EXIT, MARKS, runCheck } from "./check-run.ts";
+import { loadWorkspaceModule } from "./check.ts";
+import { TaskError, TaskUsageError } from "./errors.ts";
+import { launchCommand, launchLine } from "./launch.ts";
+import { latestPlan, parsePlanPhases, selectPhase } from "./plan-phases.ts";
+import type { PlanPhase } from "./plan-phases.ts";
+import { changeStatus } from "./status-command.ts";
+import { CLOSED, readStatus, taskDirectoryOf, workingRoot } from "./status.ts";
+
+/** The team host: hosts[0] of .agentic-toolkit/project.json, else host of local.json. */
+export function teamHost(root: string): string {
+  const project = readSetting(root, "project.json");
+  if (project !== null) {
+    if (!isObject(project) || !Array.isArray(project.hosts) || project.hosts.length !== 1 || typeof project.hosts[0] !== "string") {
+      throw new TaskError(".agentic-toolkit/project.json must list exactly one host in hosts");
+    }
+    return project.hosts[0];
+  }
+  const local = readSetting(root, "local.json");
+  if (!isObject(local) || typeof local.host !== "string") {
+    throw new TaskError("no team host: .agentic-toolkit/project.json is missing and local.json names no host");
+  }
+  return local.host;
+}
+
+/**
+ * Everything start needs after a passing check, read from the documentation
+ * repository: plan, phase, phase worktrees, host and the launch. Throws TaskError
+ * naming the next step when something is missing.
+ */
+export async function prepareStart(cwd: string, slug: string, { phase: number }: { phase?: number } = {}) {
+  const root = workingRoot(cwd);
+  const main = mainRootOf(root);
+  const workspace = await loadWorkspaceModule();
+  if (!workspace) throw new TaskError("task start needs .agentic-toolkit/bin/workspace.ts (workspace location)");
+  let context: WorkspaceContext;
+  try {
+    context = workspace.loadContext(main);
+  } catch (error) {
+    if (!(error instanceof ScriptError)) throw error;
+    throw new TaskError(`task start needs a team workspace: ${error.message}`);
+  }
+  if (context.self.role !== "documentation" || realOrSelf(root) !== realOrSelf(main)) {
+    throw new TaskError(
+      "task start opens the code worktrees of a Documentation Repo task; run it from the Documentation Repo's checkout" +
+      (context.self.role === "documentation" ? "" : " (this workspace has no documentation repository; open the task worktree directly)"),
+    );
+  }
+  const taskDirectory = taskDirectoryOf(root, slug);
+  const read = readStatus(taskDirectory);
+  if (read.source !== "file") throw new TaskError(`tasks/${slug}/ has no status.json; create it with: task.ts status ${slug} --init`);
+  if (CLOSED.includes(read.status.state)) throw new TaskError(`task is ${read.status.state}; no implementation session is opened`);
+  const planName = latestPlan(taskDirectory);
+  if (!planName) throw new TaskError(`tasks/${slug}/ has no plan (NN-plan-<name>.md); write one with /create-plan`);
+  const planPath = join(taskDirectory, planName);
+  let chosen: PlanPhase;
+  try {
+    chosen = selectPhase(parsePlanPhases(readFileSync(planPath, "utf8")), number);
+  } catch (error) {
+    if (error instanceof ScriptError) throw new TaskError(`tasks/${slug}/${planName}: ${error.message}`);
+    throw error;
+  }
+  const where = `phase ${chosen.number} of tasks/${slug}/${planName}`;
+  if (chosen.repositories === null) {
+    throw new TaskError(`${where} has no Repositories: line; add it (iterate-plan) so task start knows which worktrees to open`);
+  }
+  if (!chosen.repositories.length) {
+    throw new TaskError(`${where} changes no code repository (Repositories: none); work on it in the documentation repository`);
+  }
+  const { binding } = read.status;
+  const unbound = chosen.repositories.filter((name) => !binding.repositories.includes(name));
+  if (unbound.length) {
+    throw new TaskError(
+      `${where} names ${unbound.join(", ")}, not bound to the task; create the worktree first: ` +
+      unbound.map((name) => `bun .agentic-toolkit/bin/worktree.ts ${slug} --repo ${name}`).join("; "),
+    );
+  }
+  const worktrees = chosen.repositories.map((repository) => ({ repository, path: join(context.workspaceRoot, "worktrees", repository, slug) }));
+  const missing = worktrees.filter((item) => !entryExists(item.path));
+  if (missing.length) throw new TaskError(`worktree missing at ${missing.map((item) => item.path).join(", ")}; run task.ts check ${slug} --fix`);
+  const host = teamHost(main);
+  const launch = launchCommand(host, {
+    slug, worktrees, docRepo: main, taskDir: taskDirectory, planPath,
+    phase: chosen, branch: binding.branch, verification: chosen.verification,
+  });
+  const shown = (path: string) => {
+    const rest = relative(context.workspaceRoot, path);
+    return rest && !rest.startsWith("..") && !isAbsolute(rest) ? rest.split("\\").join("/") : path;
+  };
+  return { root, main, slug, taskDirectory, planName, phase: chosen, worktrees, branch: binding.branch, host, launch, shown, docName: context.self.name };
+}
+
+export function describeStart(prepared: Awaited<ReturnType<typeof prepareStart>>, out: Out) {
+  const { slug, planName, phase, worktrees, branch, launch, shown, docName } = prepared;
+  out(`task start: ${slug}\n`);
+  out(`  ${MARKS.ok} plan ${planName}, phase ${phase.number} "${phase.title}"   repos: ${worktrees.map((item) => item.repository).join(", ")}\n`);
+  out(`  ${MARKS.ok} ${worktrees.length > 1 ? "worktrees" : "worktree"} on branch ${branch}\n`);
+  out(`  \u2192 ${launch.label} in the documentation repository ${docName}\n`);
+  for (const path of launch.attached) out(`    + attached: ${shown(path)}/\n`);
+  for (const note of launch.notes) out(`    ${note}\n`);
+}
+
+/**
+ * Run the check, then open the implementation session (or print its command).
+ * The check's exit 2 stops before anything opens. Without print, the task state moves
+ * to implementing (never back) before the host starts.
+ * out receives the command with print; info receives the report (stderr with print).
+ */
+export async function runStart(cwd: string, slug: string, {
+  phase,
+  print = false,
+  out = (text) => process.stdout.write(text),
+  info = print ? (text) => process.stderr.write(text) : out,
+  spawn = spawnSync,
+  now = new Date(),
+}: { phase?: number; print?: boolean; out?: Out; info?: Out; spawn?: typeof spawnSync; now?: Date } = {}) {
+  if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
+  const checked = await runCheck(cwd, slug, { out: info });
+  if (checked === CHECK_EXIT.block) {
+    info("task start: stopped by the check; nothing was opened\n");
+    return CHECK_EXIT.block;
+  }
+  const prepared = await prepareStart(cwd, slug, { phase });
+  describeStart(prepared, info);
+  const line = launchLine(prepared.launch);
+  if (print) {
+    out(`${line}\n`);
+    return 0;
+  }
+  changeStatus({
+    root: prepared.root, slug, taskDirectory: prepared.taskDirectory,
+    init: false, state: "implementing", responsible: undefined, assignees: undefined,
+  }, { out: info, now });
+  info(`opening: ${line}\n`);
+  const { launch } = prepared;
+  const result = spawn(launch.command, launch.args, { cwd: launch.cwd, stdio: "inherit" });
+  if (result.error) {
+    throw new TaskError(`cannot start ${launch.command}: ${result.error.message}; run it yourself: ${line}`);
+  }
+  return result.status ?? 0;
+}

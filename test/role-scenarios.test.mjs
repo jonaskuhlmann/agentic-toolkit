@@ -1,8 +1,8 @@
 // Role scenario guide: structural checks a Markdown linter cannot make. Every
 // `/skill-name` the guide mentions is a skill folder in core/skills and is
 // registered in every host profile, the README section "Who Runs Which Skill"
-// names the guide by path, every `task.mjs` subcommand and flag the guide names
-// exists in the usage of core/bin/task.mjs, every role card is complete, every
+// names the guide by path, every `task.ts` subcommand and flag the guide names
+// exists in the usage of core/bin/task.ts, every role card is complete, every
 // known limit is a follow-up candidate, the relative links (including the BA
 // guide) resolve, and the guide keeps its required sections in order.
 import assert from "node:assert/strict";
@@ -88,15 +88,15 @@ describe("iterate-design-discussion resolves open questions one at a time", () =
   });
 });
 
-describe("role scenario guide task.mjs commands", () => {
-  const script = readFileSync(join(TOOLKIT, "core", "bin", "task.mjs"), "utf8");
+describe("role scenario guide task.ts commands", () => {
+  const script = ["task.ts", "task/check.ts"].map((file) => readFileSync(join(TOOLKIT, "core", "bin", ...file.split("/")), "utf8")).join("\n");
 
-  /** Subcommand -> flags, read from the USAGE constant of task.mjs. */
+  /** Subcommand -> flags, read from the USAGE constant of task.ts. */
   function usage() {
     const block = script.match(/^const USAGE =([\s\S]*?);$/m);
-    assert.ok(block, "task.mjs has a USAGE constant");
+    assert.ok(block, "task.ts has a USAGE constant");
     const commands = new Map();
-    for (const [, name, rest] of block[1].matchAll(/task\.mjs ([a-z]+)([^"\\]*)/g)) {
+    for (const [, name, rest] of block[1].matchAll(/task\.ts ([a-z]+)([^"\\]*)/g)) {
       const flags = commands.get(name) ?? new Set();
       for (const [flag] of rest.matchAll(/--[a-z][a-z-]*/g)) flags.add(flag);
       commands.set(name, flags);
@@ -104,9 +104,9 @@ describe("role scenario guide task.mjs commands", () => {
     return commands;
   }
 
-  /** Every `task.mjs <subcommand> ...` the guide names, up to the end of its code span or line. */
+  /** Every `task.ts <subcommand> ...` the guide names, up to the end of its code span or line. */
   function guideCommands() {
-    return [...guide.matchAll(/task\.mjs ([a-z]+)([^`\n|]*)/g)].map(([text, name, rest]) => ({
+    return [...guide.matchAll(/task\.ts ([a-z]+)([^`\n|]*)/g)].map(([text, name, rest]) => ({
       text,
       name,
       flags: [...rest.matchAll(/--[a-z][a-z-]*/g)].map(([flag]) => flag),
@@ -120,17 +120,17 @@ describe("role scenario guide task.mjs commands", () => {
     assert.ok(commands.has("check"), "check");
   });
 
-  test("every task.mjs subcommand and flag in the guide exists in the usage", () => {
+  test("every task.ts subcommand and flag in the guide exists in the usage", () => {
     const commands = usage();
     const named = guideCommands();
-    assert.ok(named.length > 0, "the guide names task.mjs commands");
+    assert.ok(named.length > 0, "the guide names task.ts commands");
     for (const { text, name, flags } of named) {
       assert.ok(commands.has(name), `unknown subcommand in "${text}"`);
       for (const flag of flags) assert.ok(commands.get(name).has(flag), `unknown flag ${flag} in "${text}"`);
     }
   });
 
-  test("the assignee comparison the guide documents matches task.mjs check", () => {
+  test("the assignee comparison the guide documents matches task.ts check", () => {
     const inspect = script.slice(script.indexOf("export async function inspectTask("));
     const body = inspect.slice(0, inspect.indexOf("\n}\n"));
     assert.match(body, /const user = git\(root, "config", "user\.name"\)\.stdout;/, "check reads git config user.name");
@@ -143,8 +143,8 @@ describe("role scenario guide task.mjs commands", () => {
 
   test("the guide names the handover and the start command", () => {
     const texts = guideCommands().map(({ text }) => text);
-    assert.ok(texts.includes("task.mjs status <slug> --assignees <dev>"), "handover command");
-    assert.ok(texts.includes("task.mjs start <slug>"), "start command");
+    assert.ok(texts.includes("task.ts status <slug> --assignees <dev>"), "handover command");
+    assert.ok(texts.includes("task.ts start <slug>"), "start command");
   });
 });
 

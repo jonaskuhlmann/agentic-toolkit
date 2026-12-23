@@ -1,8 +1,8 @@
-// Installed .agentic-toolkit/bin/task.mjs start (documentation-repo-team-setup-config,
+// Installed .agentic-toolkit/bin/task.ts start (documentation-repo-team-setup-config,
 // structure outline Phase 7): the launch per host for a one-repo and a two-repo phase,
 // phase selection from the plan, a blocked check that opens nothing, the --print output,
 // and the state moving to implementing. No host is ever started: the installed copy runs
-// only with --print, and the in-process run (core/bin/task.mjs, the source of the
+// only with --print, and the in-process run (core/bin/task.ts, the source of the
 // installed copy) gets an injected spawn that records the call.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { CHECK_EXIT, launchCommand, launchLine, parsePlanPhases, runStart, selectPhase } from "../core/bin/task.mjs";
+import { CHECK_EXIT, launchCommand, launchLine, parsePlanPhases, runStart, selectPhase } from "../core/bin/task.ts";
 import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
@@ -125,7 +125,7 @@ function setupWorkspace() {
   mkdirSync(join(docs, "tasks", SLUG), { recursive: true });
   assert.equal(task("status", SLUG, "--init").status, 0);
   for (const repository of ["product-a", "service-b"]) {
-    const created = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.mjs"), SLUG, "--repo", repository], {
+    const created = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.ts"), SLUG, "--repo", repository], {
       cwd: docs, encoding: "utf8", env,
     });
     assert.equal(created.status, 0, created.stderr + created.stdout);
@@ -137,7 +137,7 @@ function setupWorkspace() {
 }
 
 function task(...args) {
-  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.mjs"), ...args], { cwd: docs, encoding: "utf8", env });
+  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), ...args], { cwd: docs, encoding: "utf8", env });
 }
 
 const worktree = (repository) => join(workspace, "worktrees", repository, SLUG);
@@ -169,7 +169,7 @@ const PHASE_1 = ["1", "Export endpoint", ["product-a"], "product-a: npm test"];
 const PHASE_2 = ["2", "Export endpoint + UI", ["product-a", "service-b"], "product-a: npm test; service-b: ./gradlew test"];
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 
-describe("task.mjs start: plan phases", () => {
+describe("task.ts start: plan phases", () => {
   test("the current phase is the first one with an unchecked box; code blocks and other sections do not count", () => {
     const phases = parsePlanPhases(PLAN);
     assert.deepEqual(phases.map((phase) => [phase.number, phase.title, phase.done]), [
@@ -199,7 +199,7 @@ describe("task.mjs start: plan phases", () => {
   });
 });
 
-describe("task.mjs start: launchCommand per host", () => {
+describe("task.ts start: launchCommand per host", () => {
   const paths = {
     slug: SLUG,
     docRepo: "/w/repos/team-docs",
@@ -257,7 +257,7 @@ describe("task.mjs start: launchCommand per host", () => {
   });
 });
 
-describe("task.mjs start: installed script", () => {
+describe("task.ts start: installed script", () => {
   before(setupWorkspace);
   after(() => rmSync(scratch, { recursive: true, force: true }));
   beforeEach(() => {
@@ -339,7 +339,7 @@ describe("task.mjs start: installed script", () => {
     writeFileSync(planPath(), PLAN.replace("Repositories: product-a, service-b", "Repositories: product-a, web-c"));
     const unbound = task("start", SLUG, "--print");
     assert.equal(unbound.status, 2);
-    assert.match(unbound.stderr, /^task: phase 2 of .* names web-c, not bound to the task; create the worktree first: node \.agentic-toolkit\/bin\/worktree\.mjs order-export --repo web-c$/m);
+    assert.match(unbound.stderr, /^task: phase 2 of .* names web-c, not bound to the task; create the worktree first: bun \.agentic-toolkit\/bin\/worktree\.ts order-export --repo web-c$/m);
 
     mkdirSync(join(docs, "tasks", "unplanned"));
     assert.equal(task("status", "unplanned", "--init").status, 0);
@@ -359,7 +359,7 @@ describe("task.mjs start: installed script", () => {
     ]) {
       const result = task(...args);
       assert.equal(result.status, 2, args.join(" "));
-      assert.match(result.stderr, /^usage: task\.mjs status/m, args.join(" "));
+      assert.match(result.stderr, /^usage: task\.ts status/m, args.join(" "));
       assert.match(result.stderr, message, args.join(" "));
     }
   });

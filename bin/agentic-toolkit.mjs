@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // agentic-toolkit command-line entry point (replaces the removed Python CLI).
 // setup manages generated files in a target Git working tree; generate writes
 // ordinary files into a separate output directory.
@@ -80,7 +80,7 @@ import {
   workspaceOutputs,
 } from "../lib/workspace-config.mjs";
 import { CancelledError, UiError, createUi } from "../lib/ui/index.mjs";
-import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.mjs";
+import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.ts";
 
 const USAGE = `usage: agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                        [--mode single|workspace] [--primary-repo URL[#BRANCH]] [--primary-name NAME]
@@ -478,7 +478,7 @@ async function worktreeSettings(root, profile, preferences, args, ui, out, mode)
   // The documentation repository never gets a task worktree; only its code repositories do.
   out(self?.role === "documentation"
     ? `Worktree location: workspace (${join(workspace.root, "worktrees")}/<repository>/<slug>; ` +
-      `code repositories only: worktree.mjs <slug> --repo <repository>)\n`
+      `code repositories only: worktree.ts <slug> --repo <repository>)\n`
     : `Worktree location: ${location} (${directory}/<slug>)\n`);
   if (workspace) out(describeWorkspace(workspace.root, root, workspace.repositories, workspace.indexFile));
   const bootstrap = await confirmBootstrap(root, args, ui, out);
@@ -1164,7 +1164,7 @@ async function runSetup(root, profile, preferences, args, {
         error.done = [
           ...structure,
           `toolkit files written to ${root} (${commit?.commit ? `committed: ${commit.commit}` : "not committed"})`,
-          `workspace sync interrupted (finished clones stay); rerun: node ${WORKSPACE_SCRIPT_PATH} sync`,
+          `workspace sync interrupted (finished clones stay); rerun: bun ${WORKSPACE_SCRIPT_PATH} sync`,
         ];
       }
       throw error;
@@ -1281,7 +1281,7 @@ async function offerInitialCommit(root, plan, profile, args, ui, out) {
 function workspaceHint(root, worktree, out) {
   const pending = planFolders(worktree.base).length ||
     planRepositories(worktree.base, root, worktree.workspace.repositories).some(({ action }) => action === "clone");
-  if (pending) out(`Workspace folders or clones are missing; run: node ${WORKSPACE_SCRIPT_PATH} sync\n`);
+  if (pending) out(`Workspace folders or clones are missing; run: bun ${WORKSPACE_SCRIPT_PATH} sync\n`);
 }
 
 /**
@@ -1292,7 +1292,7 @@ function workspaceHint(root, worktree, out) {
  * when the script ends. Ctrl+C terminates the script and throws CancelledError (R18).
  */
 async function runWorkspaceSync(root, out, ui) {
-  out(`Workspace sync: node ${WORKSPACE_SCRIPT_PATH} sync\n`);
+  out(`Workspace sync: bun ${WORKSPACE_SCRIPT_PATH} sync\n`);
   const command = [join(root, ...WORKSPACE_SCRIPT_PATH.split("/")), "sync"];
   const sync = (signal, onOutput) => runProcess(process.execPath, command, { cwd: root, signal, onStdout: onOutput, onStderr: onOutput });
   let result;
@@ -1316,7 +1316,7 @@ async function runWorkspaceSync(root, out, ui) {
     if (result.stderr) out(result.stderr);
   }
   if (result.error || result.status !== 0) {
-    out(`Setup files were applied, but the workspace sync did not complete; resolve the reported repositories and rerun: node ${WORKSPACE_SCRIPT_PATH} sync\n`);
+    out(`Setup files were applied, but the workspace sync did not complete; resolve the reported repositories and rerun: bun ${WORKSPACE_SCRIPT_PATH} sync\n`);
     return 1;
   }
   return 0;
@@ -1712,7 +1712,7 @@ async function runInstallation(state, root, preferences, args, { ui, out, applyW
         return await runWorkspaceSync(root, out, ui);
       } catch (error) {
         if (error instanceof CancelledError) {
-          error.done = [`workspace sync interrupted (finished clones stay); rerun: node ${WORKSPACE_SCRIPT_PATH} sync`];
+          error.done = [`workspace sync interrupted (finished clones stay); rerun: bun ${WORKSPACE_SCRIPT_PATH} sync`];
         }
         throw error;
       }

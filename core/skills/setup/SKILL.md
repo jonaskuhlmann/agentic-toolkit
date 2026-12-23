@@ -26,13 +26,11 @@ Host conversion means generating or updating this toolkit's managed skills and
 agent files. Do not treat either operation as permission for the other.
 
 The toolkit package stays outside the target repository. To maintain generated
-files, run the `agentic-toolkit` CLI from the directory that holds its delivered
-package file, with the relative `./` file name (`npx` treats an absolute `.tgz`
-path as a command):
+files, run the `agentic-toolkit` CLI straight from its GitHub repository (add
+`#<tag>` to pin a release):
 
 ```text
-cd /path/to/package-directory
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/project --operation setup
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/project --operation setup
 ```
 
 The CLI records the host and the worktree location (`repo`, `home`, `custom`
@@ -41,7 +39,7 @@ with its base, or `workspace` with its root) in Git-ignored
 files in `.agentic-toolkit/managed.json`, and offers a concrete preview before
 applying generated files. Unless run with `--no-worktree`, it also asks for the
 worktree location and the bootstrap steps to confirm, stores those steps in shared
-`.agentic-toolkit/worktree.json`, and installs `.agentic-toolkit/bin/worktree.mjs`
+`.agentic-toolkit/worktree.json`, and installs `.agentic-toolkit/bin/worktree.ts`
 and the `setup-worktree` skill. It never runs bootstrap commands. An existing
 `worktree.json` is kept without a question; `--worktree-copy PATH` and
 `--worktree-command CMD` (each repeatable) replace only their own list, also in
@@ -63,7 +61,7 @@ when the target lies in `<workspace>/repos/`; otherwise setup asks for it. Setup
 never moves the target repository.
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace/repos/product-a \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace/repos/product-a \
   --operation setup --worktree-location workspace \
   --workspace-repo producer-x=https://git.example/producer-x.git#main:reference
 ```
@@ -75,13 +73,13 @@ URL, branch, role `own` or `reference`), or takes them from repeatable
 local paths. `--workspace-root PATH` sets the root. The preview shows the folders,
 the `.agentic-toolkit/workspace.json` diff, and every clone; after approval setup
 writes the shared, committed `workspace.json` and the installed
-`.agentic-toolkit/bin/workspace.mjs`, then runs its `sync` once. Clone and fetch
+`.agentic-toolkit/bin/workspace.ts`, then runs its `sync` once. Clone and fetch
 use the user's own Git credentials and are the only remote access of the toolkit.
 
 Being listed in `workspace.json` authorizes cloning. Agents never edit that file
 or write into `refs/`. To add a repository later, the user reruns setup with
 `--workspace-repo`, or extends the list in a reviewed, committed change; the next
-`node .agentic-toolkit/bin/workspace.mjs sync` or task start clones it. Removing
+`bun .agentic-toolkit/bin/workspace.ts sync` or task start clones it. Removing
 an entry leaves its clone in place.
 
 ## Propose Project-Rule Changes

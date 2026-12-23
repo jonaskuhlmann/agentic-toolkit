@@ -30,9 +30,9 @@ request names one, either the Jira key or the GitHub issue number
 
 `<dev>`, and every name after `--assignees`, is a Git user name exactly as
 `git config user.name` prints it for that person; separate several names with
-commas. A name must not contain a comma, `@`, `<` or `>`. `task.mjs` does not
+commas. A name must not contain a comma, `@`, `<` or `>`. `task.ts` does not
 check that the name belongs to a real person. The sync check
-`task.mjs check <slug>` compares the `git config user.name` of the checkout
+`task.ts check <slug>` compares the `git config user.name` of the checkout
 it runs in with the assignee list, exactly and case-sensitively; if the name
 is not in the list, it warns with the list and `(you: <name>)`.
 
@@ -65,7 +65,7 @@ Questions" with the choice, the reason and the options not chosen.
 In a Documentation Repo, all artifacts before implementation, the test plan
 and acceptance live in the Documentation Repo's checkout. Code changes happen
 only in the code worktrees `worktrees/<repository>/<slug>/`, opened with
-`node .agentic-toolkit/bin/task.mjs start <slug>`. In a single repository,
+`bun .agentic-toolkit/bin/task.ts start <slug>`. In a single repository,
 the task folder and the code share the repository or its task worktree. The
 README sections "Documentation Repo" and "Two Kinds of Sessions" describe the
 details.
@@ -87,11 +87,11 @@ plan; the note gives that answer.
 
 ### Nobody is notified
 
-The toolkit sends no notification. No skill and no `task.mjs` command tells
+The toolkit sends no notification. No skill and no `task.ts` command tells
 anyone that a task was handed over, test cases were transferred or a build was
 deployed. The person who hands over tells the recipient directly. The
 recipient can check the assignees and the last change with
-`node .agentic-toolkit/bin/task.mjs status <slug>`; the warning of the sync
+`bun .agentic-toolkit/bin/task.ts status <slug>`; the warning of the sync
 check appears only when that person starts a task skill.
 
 ## Roles
@@ -123,7 +123,7 @@ workspace, otherwise the repository itself.
 | Test plan and transfer: `/create-test-plan` | | runs | contributes | | Documentation Repo |
 | Technical design (complex route): `/create-tech-design`, `/iterate-tech-design` | | contributes | | runs | Documentation Repo |
 | Outline or plan: `/create-structure-outline`, `/iterate-structure-outline`, `/create-plan`, `/iterate-plan` | | | | runs | Documentation Repo |
-| Implementation: `task.mjs start`, `/implement-outline`, `/implement-plan`, `/iterate-implementation` | | | | runs | code worktree |
+| Implementation: `task.ts start`, `/implement-outline`, `/implement-plan`, `/iterate-implementation` | | | | runs | code worktree |
 | Pull request and commit: `/describe-pr`, `/ci-commit` | | | contributes | runs | code worktree |
 | Acceptance and retest: `/run-acceptance` | | runs (when the BA tests) | runs | | Documentation Repo |
 
@@ -192,7 +192,7 @@ sequenceDiagram
   BA->>BA: /create-design-discussion
   BA->>BA: /iterate-design-discussion, option 2 (one question at a time)
   PO-->>BA: confirms the design discussion
-  BA->>Dev: task.mjs status <slug> --assignees <dev>
+  BA->>Dev: task.ts status <slug> --assignees <dev>
   Dev->>Dev: /create-structure-outline, then implementation
 ```
 
@@ -203,9 +203,9 @@ sequenceDiagram
 | 3 | BA | `/iterate-design-discussion`, then `2` | Presents the first open question with its options and the recommendation, one question per message. Your clear answer moves it to "Resolved Design Questions" and updates the affected sections; then the next question follows. Ask the PO or Dev when a question needs them. |
 | 4 | BA | (still in step 3) | When no open question is left, the final answer names `/create-structure-outline` as the next command. |
 | 5 | PO | reads the design discussion | Confirms it with a short note in the design discussion: name, date and what was confirmed; see [Agents prepare, people decide](#agents-prepare-people-decide). |
-| 6 | BA | `node .agentic-toolkit/bin/task.mjs status <slug> --assignees <dev>` | Hands the task to Dev. The change of assignees is recorded in the history of `tasks/<slug>/status.json`. Then tell Dev directly; nobody is notified. The transfer of the test cases (Scenario C, step 3) is independent; either order works. |
+| 6 | BA | `bun .agentic-toolkit/bin/task.ts status <slug> --assignees <dev>` | Hands the task to Dev. The change of assignees is recorded in the history of `tasks/<slug>/status.json`. Then tell Dev directly; nobody is notified. The transfer of the test cases (Scenario C, step 3) is independent; either order works. |
 | 7 | Dev | `/create-structure-outline` | Writes the outline in a new session. |
-| 8 | Dev | implementation | In a single repository, `/implement-outline`, then `/describe-pr`. In a documentation workspace, `/create-plan`, `node .agentic-toolkit/bin/task.mjs start <slug>`, `/implement-plan` in the code worktree, then `/describe-pr`. See [Implementation path by setup](#implementation-path-by-setup). |
+| 8 | Dev | implementation | In a single repository, `/implement-outline`, then `/describe-pr`. In a documentation workspace, `/create-plan`, `bun .agentic-toolkit/bin/task.ts start <slug>`, `/implement-plan` in the code worktree, then `/describe-pr`. See [Implementation path by setup](#implementation-path-by-setup). |
 
 If you have feedback instead of open questions, choose `1` in step 3 or give
 the feedback directly: the skill works through it in one pass. The BA can
@@ -238,7 +238,7 @@ sequenceDiagram
   BA->>BA: /create-prd
   BA->>BA: /iterate-prd, option 2 (one question per message)
   PO-->>BA: confirms the PRD
-  BA->>Dev: task.mjs status <slug> --assignees <dev>
+  BA->>Dev: task.ts status <slug> --assignees <dev>
   Dev->>Dev: /create-tech-design, /create-structure-outline, then implementation
 ```
 
@@ -251,7 +251,7 @@ sequenceDiagram
 | 5 | BA | `/create-prd` | Interviews you from the problem to the benefit and the success measure, then to the solution, one question per message, with a review gate. Ask the PO when a business question needs a decision. |
 | 6 | BA | `/iterate-prd`, then `2` ("Continue grilling the solution") | Walks the solution details that are still open, one decision per message, with options and a recommendation, and builds each answer into the PRD. When nothing is open, the final answer names `/create-tech-design`. |
 | 7 | PO | reads the PRD | Confirms it with a short note in the PRD: name, date and what was confirmed; see [Agents prepare, people decide](#agents-prepare-people-decide). |
-| 8 | BA | `node .agentic-toolkit/bin/task.mjs status <slug> --assignees <dev>` | Hands the task to Dev and tells Dev directly; see [Handing over to Dev](#handing-over-to-dev). The transfer of the test cases (Scenario C, step 3) is independent; either order works. |
+| 8 | BA | `bun .agentic-toolkit/bin/task.ts status <slug> --assignees <dev>` | Hands the task to Dev and tells Dev directly; see [Handing over to Dev](#handing-over-to-dev). The transfer of the test cases (Scenario C, step 3) is independent; either order works. |
 | 9 | Dev | `/create-tech-design` | Writes the technical design in a new session: system design, gate, program design, gate. Its final answer names `/create-structure-outline`. |
 | 10 | Dev | `/create-structure-outline` | Writes the outline. |
 | 11 | Dev | implementation | Follows the [implementation path by setup](#implementation-path-by-setup). |
@@ -271,7 +271,7 @@ left.
 2. The BA hands over in the Documentation Repo's checkout:
 
    ```text
-   node .agentic-toolkit/bin/task.mjs status <slug> --assignees <dev>
+   bun .agentic-toolkit/bin/task.ts status <slug> --assignees <dev>
    ```
 
    `<dev>` is the Git user name of the developer; see
@@ -281,12 +281,12 @@ left.
    date and the person who ran it.
 3. The BA tells Dev directly that the task is theirs; the toolkit sends no
    notification. Dev checks with
-   `node .agentic-toolkit/bin/task.mjs status <slug>`, which shows the current
+   `bun .agentic-toolkit/bin/task.ts status <slug>`, which shows the current
    assignees and the last change.
 
 The task state stays where it is; the handover only changes who works on the
 task. Every task skill starts with the sync check
-`node .agentic-toolkit/bin/task.mjs check <slug>`, which warns when you are
+`bun .agentic-toolkit/bin/task.ts check <slug>`, which warns when you are
 not an assignee. Dev sees this only when starting a skill on the task, and
 the BA sees that it is no longer theirs.
 
@@ -305,9 +305,9 @@ outline.
 | Setup | Path | Where |
 | --- | --- | --- |
 | Single repository | `/create-structure-outline`, optionally `/setup-worktree`, `/implement-outline`, `/describe-pr` | the repository or its task worktree |
-| Documentation workspace | `/create-structure-outline`, `/create-plan`, `node .agentic-toolkit/bin/task.mjs start <slug>`, `/implement-plan`, `/describe-pr` | plan in the Documentation Repo, code in the code worktree |
+| Documentation workspace | `/create-structure-outline`, `/create-plan`, `bun .agentic-toolkit/bin/task.ts start <slug>`, `/implement-plan`, `/describe-pr` | plan in the Documentation Repo, code in the code worktree |
 
-In a documentation workspace, `task.mjs start` reads only the plan
+In a documentation workspace, `task.ts start` reads only the plan
 (`NN-plan-<name>.md`), not the outline, so the plan step is needed there. It
 opens the implementation session in the code worktrees of the plan's current
 phase; the README section "Two Kinds of Sessions" describes it.
@@ -427,13 +427,13 @@ own the test plan.
 | Complex route, today's behavior is unknown | Research today's system; work in Dev's review | `/create-research-questions`, `/create-research`, `/iterate-research` | Documentation Repo |
 | Complex route, research reviewed | Write the PRD and resolve its open decisions | `/create-prd`, `/iterate-prd` | Documentation Repo |
 | While the design discussion or PRD is written | Write the test plan | `/create-test-plan` | Documentation Repo |
-| The PO confirmed the leading artifact; handover and transfer in either order | Hand over to Dev | `node .agentic-toolkit/bin/task.mjs status <slug> --assignees <dev>` | Documentation Repo |
+| The PO confirmed the leading artifact; handover and transfer in either order | Hand over to Dev | `bun .agentic-toolkit/bin/task.ts status <slug> --assignees <dev>` | Documentation Repo |
 | After the handover | Tell Dev directly that the task is theirs; nobody is notified | none | outside the toolkit |
 | The PO confirmed the leading artifact; handover and transfer in either order | Transfer the test cases; name who confirmed which artifact and when | `/create-test-plan` | Documentation Repo |
 | After the transfer, when someone else tests | Tell the tester directly that the cases are transferred | none | outside the toolkit |
 | Deployed to the test system, when you test yourself | Run acceptance and retests | `/run-acceptance` | Documentation Repo |
 
-You hand over to: Dev, with `task.mjs status <slug> --assignees <dev>`; and to
+You hand over to: Dev, with `task.ts status <slug> --assignees <dev>`; and to
 the tester, once the cases are transferred, when someone else runs
 acceptance.
 
@@ -468,10 +468,10 @@ implement, and open the pull request.
 | When | Step | Skill | Where |
 | --- | --- | --- | --- |
 | Complex route, the research is written | Review it; the BA works in your corrections | none; the BA runs `/iterate-research` | Documentation Repo |
-| The BA tells you the task is yours | Check the assignees and the last change | `node .agentic-toolkit/bin/task.mjs status <slug>` | Documentation Repo |
+| The BA tells you the task is yours | Check the assignees and the last change | `bun .agentic-toolkit/bin/task.ts status <slug>` | Documentation Repo |
 | Complex route, the task is assigned to you | Write the technical design | `/create-tech-design`, `/iterate-tech-design` | Documentation Repo |
 | Design discussion or technical design resolved | Write the structure outline | `/create-structure-outline`, `/iterate-structure-outline` | Documentation Repo |
-| Documentation workspace, outline written | Write the plan and open the code worktree | `/create-plan`, `node .agentic-toolkit/bin/task.mjs start <slug>` | Documentation Repo |
+| Documentation workspace, outline written | Write the plan and open the code worktree | `/create-plan`, `bun .agentic-toolkit/bin/task.ts start <slug>` | Documentation Repo |
 | Outline or plan ready | Implement | `/implement-outline` or `/implement-plan` | code worktree |
 | Implemented | Open the pull request and commit | `/describe-pr`, `/ci-commit` | code worktree |
 | The change or the fix is deployed to the test system | Tell the tester directly which build is deployed on which environment; nobody is notified | none | outside the toolkit |
@@ -508,7 +508,7 @@ fixed yet. Each one is a candidate for a follow-up task.
   test-management operations as `unverified` until the team's first discovery
   or transfer; a run against a real Zephyr instance is not documented yet.
   Follow-up task candidate.
-- **No notification.** Neither the skills nor `task.mjs` notify anyone of a
+- **No notification.** Neither the skills nor `task.ts` notify anyone of a
   handover, a transfer or a deployment; people tell each other directly.
   Follow-up task candidate.
 - **No separate tester in `/run-acceptance`.** The skill addresses the person
