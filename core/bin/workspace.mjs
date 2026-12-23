@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Keep a team workspace in sync, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/workspace.mjs. Self-contained: Node standard library only.
 //

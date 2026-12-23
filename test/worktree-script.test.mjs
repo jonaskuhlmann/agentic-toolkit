@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { git as fixtureGit, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.mjs", import.meta.url));
-const MARKER_COMMAND = "node -e \"require('fs').writeFileSync('bootstrapped.txt', process.cwd())\"";
+const MARKER_COMMAND = "bun -e \"require('fs').writeFileSync('bootstrapped.txt', process.cwd())\"";
 
 let scratch;
 let root;
@@ -279,7 +279,7 @@ describe("bootstrap", () => {
   });
 
   test("a failing command stops the remaining commands and exits nonzero", () => {
-    install("home", { commands: ["node -e \"process.exit(3)\"", MARKER_COMMAND] });
+    install("home", { commands: ["bun -e \"process.exit(3)\"", MARKER_COMMAND] });
     const result = script("failing");
     assert.equal(result.status, 1);
     assert.match(result.stdout, /command failed \(exit 3\)/);
@@ -295,7 +295,7 @@ describe("bootstrap", () => {
     assert.match(result.stdout, /^worktree: .*\/\.claude\/worktrees\/preview$/m);
     assert.match(result.stdout, /^branch: create preview from HEAD \([0-9a-f]{40}\)$/m);
     assert.match(result.stdout, /^copy when missing: \.env$/m);
-    assert.match(result.stdout, /^run in worktree: node -e/m);
+    assert.match(result.stdout, /^run in worktree: bun -e/m);
     assert.match(result.stdout, /Dry run; nothing changed\./);
     assert.equal(existsSync(join(root, ".claude/worktrees/preview")), false);
     assert.equal(git("for-each-ref"), before);

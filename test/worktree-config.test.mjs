@@ -250,7 +250,7 @@ describe("setup with the worktree workflow (default)", () => {
 
 describe("bootstrap confirmation", () => {
   const OPTIONAL = ["--host", "claude-code", "--include-optional", "setup-worktree"];
-  const MARKER_COMMAND = "node -e \"require('fs').writeFileSync('command-ran.txt', 'x')\"";
+  const MARKER_COMMAND = "bun -e \"require('fs').writeFileSync('command-ran.txt', 'x')\"";
 
   beforeEach(() => {
     writeFileSync(join(root, "bun.lock"), "lock\n");

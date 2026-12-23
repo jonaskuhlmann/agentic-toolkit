@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Read and advance the status of a task, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/task.mjs. Self-contained: Node standard library only (the
 // check reuses the settings inspection of the sibling workspace.mjs when installed).
