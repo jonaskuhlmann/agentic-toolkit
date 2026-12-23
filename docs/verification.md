@@ -129,6 +129,13 @@ The suites under `test/` cover:
   part).
 - `package.test.mjs`: package identity (`private`, `Apache-2.0`, Bun `>=1.3.3`,
   the `test` script, no dependencies and the entry `bin/agentic-toolkit.ts`).
+- `factory-parts.test.mjs` and `factory-session.test.mjs`: `runSession`, the
+  only place that starts Claude without a person present. Arguments and the
+  environment allow list, ports per slot, a missing or broken deny list stops
+  the start, turns and denials from the output, quota results and waiting that
+  does not count against the time limit, and the end of all processes of a
+  session, detached ones included (Linux only). A stand-in plays the output of
+  Claude Code; no network, no quota.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh

@@ -1167,10 +1167,11 @@ explicitly approved step. Checks and their limits are listed in
 `bin`, `core/bin` and `lib` in strict mode, as CI does on every pull request. In
 `core/bin`, `task.ts`, `workspace.ts` and `worktree.ts` are the entry files,
 each with its modules in the folder of the same name, and `shared/` imports from
-none of those folders. In `lib`, `setup/` holds the steps of the setup flow
-(`run.ts` starts them) and `state/` holds the records, approvals and writes of
-`managed.json`. No script in `bin/`, `lib/` or `core/bin/` may have more than
-500 lines.
+none of those folders. `factory/` starts Claude Code without a person present
+(`session.ts`). No installed script uses it yet, so the installer does not ship
+it. In `lib`, `setup/` holds the steps of the setup flow (`run.ts` starts them)
+and `state/` holds the records, approvals and writes of `managed.json`. No
+script in `bin/`, `lib/` or `core/bin/` may have more than 500 lines.
 
 To release for installs from GitHub, set `version` in `package.json`, commit,
 and push a matching tag (`git tag v<version> && git push origin v<version>`).
