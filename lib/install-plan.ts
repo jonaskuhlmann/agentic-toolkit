@@ -12,6 +12,7 @@ import { classifyDeletion, classifyWrite } from "./state/writes.ts";
 import type { PlannedDeletion, PlannedWrite } from "./state/writes.ts";
 import { collectOutputs } from "./profiles.ts";
 import type { Profile } from "./profiles.ts";
+import { shippedFiles } from "./shipped.ts";
 
 function readCurrent(root: string, destination: string): Buffer | null {
   const path = resolveDestination(root, destination);
@@ -111,9 +112,6 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
     proposedRecord.set(destination, { profile_id: profile.profileId, output_sha256: sha256(content) });
   }
 
-  // A managed file that this setup no longer writes (not shipped any more or not selected) and that is
-  // already gone needs nothing: classifyDeletion returns null and its entry is left out of the proposed
-  // record, which the record diff shows.
   const deletions: PlannedDeletion[] = [];
   const reviewDeletions: DeletionApproval[] = [];
   for (const destination of existing.keys()) {
@@ -162,6 +160,17 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
       if (!(error instanceof ApprovalRequired)) throw error;
       pending.push(error.message);
       reviewWrites.push({ destination: ".gitignore", content: ignoreContent, before: readCurrent(root, ".gitignore"), action: "approval-required" });
+    }
+  }
+
+  // Recorded files that are gone and that this setup does not write. A file the toolkit no longer ships
+  // needs nothing: its entry is left out of the proposed record, which the record diff shows. A file it
+  // still ships (team settings, a deselected skill or script) may be gone by accident and stops the setup.
+  const gone = [...existing.keys()].filter((destination) => !outputs.has(destination) && readCurrent(root, destination) === null);
+  if (gone.length) {
+    const isShipped = shippedFiles();
+    for (const destination of gone) {
+      if (isShipped(destination)) pending.push(`managed file is missing; refusing to recreate without resolution: ${destination}`);
     }
   }
 

@@ -64,7 +64,8 @@ The suites under `test/` cover:
   unsafe paths, malformed or symlinked records, ignore verification of
   `local.json`, readable output, and one-round toolkit updates. A managed file
   that is no longer shipped and already gone leaves the record; one that is
-  still shipped and missing stays a conflict.
+  still shipped and missing stops setup, also when this setup does not write it
+  (team settings with a personal worktree location, `--no-worktree`).
 - `preview.test.mjs`: unified-diff hunk order against recorded fixtures.
 - `worktree-config.test.mjs` and `worktree-script.test.mjs`: the four worktree
   locations, bootstrap detection and confirmation, `--worktree-copy`,

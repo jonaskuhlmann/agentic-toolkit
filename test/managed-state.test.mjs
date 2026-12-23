@@ -350,6 +350,22 @@ describe("record proposal with pending changes (one approval round)", () => {
     assert.deepEqual([...loadRecord(root).keys()], [DESTINATION]);
   });
 
+  test("a file the toolkit still ships stops the setup when it is gone, even if this setup does not write it", () => {
+    const gone = [
+      ".agentic-toolkit/workspace.json", ".agentic-toolkit/project.json", ".agentic-toolkit/worktree.json",
+      ".agentic-toolkit/worktree-repos/product-a.json", ".agentic-toolkit/bin/worktree.ts", ".agentic-toolkit/bin/workspace/sync.ts",
+      ".github/skills/setup-worktree/SKILL.md", ".claude/skills/create-task/SKILL.md",
+    ];
+    const leftovers = [".agentic-toolkit/bin/task.mjs", ".agentic-toolkit/bin/workspace.mjs", ".agentic-toolkit/bin/worktree.mjs", ".claude/skills/old-skill/SKILL.md"];
+    const entry = { profile_id: profile.profileId, output_sha256: sha256(OLD) };
+    saveRecord(root, new Map([DESTINATION, ...gone, ...leftovers].map((path) => [path, entry])));
+    const { pending } = buildInstallPlan(root, profile, "setup", { outputs });
+    assert.deepEqual(
+      pending.filter((line) => line.startsWith("managed file is missing")).sort(),
+      gone.map((path) => `managed file is missing; refusing to recreate without resolution: ${path}`).sort(),
+    );
+  });
+
   test("a managed file that is still shipped and missing stays a conflict", () => {
     unlinkSync(path);
     assert.throws(

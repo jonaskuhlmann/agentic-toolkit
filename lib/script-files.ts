@@ -11,6 +11,11 @@ const SOURCE = join(TOOLKIT_ROOT, "core", "bin");
 /** Target path of a script file, for example .agentic-toolkit/bin/task.ts. */
 const scriptPath = (file: string) => `${STATE_DIR}/bin/${file}`;
 
+/** Managed files below bin/ of every script. */
+export function allScriptOutputs(): Map<string, Buffer> {
+  return scriptOutputs(...new Set(readdirSync(SOURCE).map((name) => name.replace(/\.ts$/, ""))));
+}
+
 /** Managed files below bin/ for the given script names: entry file and module folder. */
 export function scriptOutputs(...names: string[]): Map<string, Buffer> {
   const files = names.flatMap((name) => [

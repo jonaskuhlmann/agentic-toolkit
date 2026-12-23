@@ -162,6 +162,14 @@ describe("setup with the worktree workflow (default)", () => {
     assert.doesNotMatch(result.stdout, /bootstrap/);
   });
 
+  test("--no-worktree stops when a deselected worktree file was deleted by hand", () => {
+    assert.equal(setup(["--host", "claude-code", "--non-interactive", "--authorize"]).status, 0);
+    rmSync(join(root, ".agentic-toolkit/bin/worktree.ts"));
+    const result = setup(["--host", "claude-code", "--no-worktree", "--non-interactive", "--authorize"]);
+    assert.equal(result.status, 2, result.stderr + result.stdout);
+    assert.match(result.stdout, /^approval or resolution required: managed file is missing; refusing to recreate without resolution: \.agentic-toolkit\/bin\/worktree\.ts$/m);
+  });
+
   test("worktree flags with --no-worktree are rejected before writes", () => {
     for (const flags of [["--worktree-location", "home"], ["--worktree-base", join(scratch, "wt")], ["--include-optional", "setup-worktree"]]) {
       const result = setup(["--host", "claude-code", "--no-worktree", ...flags, "--non-interactive", "--authorize"]);

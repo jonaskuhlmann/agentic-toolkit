@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { listedPrimaryName } from "../lib/join.ts";
+import { loadRecord, saveRecord, sha256 } from "../lib/state/record.ts";
 import { git, gitEnv, makeRemote, pushCommit } from "./fixtures/workspace-repos.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
@@ -692,4 +693,26 @@ describe("conversion of an existing installation (D8)", () => {
     assert.equal(back.status, 2);
     assert.match(back.stderr, /setup does not change the role of a listed Primary Repository/);
   });
+});
+
+test("deleted team settings stop the setup, with the workspace location and with a personal one", () => {
+  const { founder, result } = founderSetup();
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const docs = join(founder, "repos", "team-docs");
+  const repoSteps = ".agentic-toolkit/worktree-repos/product-a.json";
+  // The team stored steps for product-a, and the file was deleted afterwards.
+  saveRecord(docs, new Map([...loadRecord(docs), [repoSteps, { profile_id: "claude-code", output_sha256: sha256("{}\n") }]]));
+  const missing = (run) => [...run.stdout.matchAll(/^approval or resolution required: managed file is missing; refusing to recreate without resolution: (\S+)$/gm)]
+    .map((match) => match[1]).sort();
+
+  const shared = setupWithout(docs, AUTHORIZED);
+  assert.equal(shared.status, 2, shared.stderr + shared.stdout);
+  assert.deepEqual(missing(shared), [repoSteps]);
+
+  const settings = [".agentic-toolkit/project.json", ".agentic-toolkit/workspace.json"];
+  for (const path of settings) rmSync(join(docs, path));
+  writeFileSync(join(docs, ".agentic-toolkit/local.json"), JSON.stringify({ host: "claude-code", worktree_location: "home", worktree_base: null }));
+  const personal = setupWithout(docs, AUTHORIZED);
+  assert.equal(personal.status, 2, personal.stderr + personal.stdout);
+  assert.deepEqual(missing(personal), [...settings, repoSteps]);
 });
