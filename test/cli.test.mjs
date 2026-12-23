@@ -52,6 +52,17 @@ function walk(directory) {
 // the diff approvals and the apply confirmation.
 const WORKTREE_DEFAULTS = "\n\nn\n";
 
+test("a freshly set up target shows no notice about old calls, on setup or on the second run", () => {
+  const args = [root, "--operation", "setup", "--host", "claude-code", "--non-interactive", "--authorize"];
+  const first = invoke(args);
+  assert.equal(first.status, 0, first.stderr + first.stdout);
+  assert.doesNotMatch(first.stdout, /still (calls|names)/);
+  const again = invoke(args.filter((value) => value !== "--authorize"));
+  assert.equal(again.status, 0, again.stderr + again.stdout);
+  assert.match(again.stdout, /Nothing to change/);
+  assert.doesNotMatch(again.stdout, /still (calls|names)/);
+});
+
 test("target-only first use prompts, saves and applies", () => {
   const result = invoke([root], `copilot-vscode\n${WORKTREE_DEFAULTS}y\n`);
   assert.equal(result.status, 0, result.stderr + result.stdout);

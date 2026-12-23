@@ -338,6 +338,26 @@ describe("record proposal with pending changes (one approval round)", () => {
     assert.deepEqual(buildInstallPlan(root, profile, "setup", { outputs }).pending, []);
   });
 
+  test("an obsolete managed file that is already gone is not pending and leaves the record", () => {
+    unlinkSync(join(root, OBSOLETE));
+    const preview = buildInstallPlan(root, profile, "setup", { outputs });
+    assert.deepEqual(preview.pending, [`managed-file diff requires approval: ${DESTINATION}`, `managed-file diff requires approval: ${RECORD_PATH}`]);
+    assert.deepEqual(preview.reviewDeletions, []);
+    assert.deepEqual([...preview.proposedRecord.keys()], [DESTINATION]);
+    const approved = buildInstallPlan(root, profile, "setup", { outputs, ...approvalsFrom(preview) });
+    assert.deepEqual(approved.pending, []);
+    for (const write of approved.writes) applyWrite(root, write);
+    assert.deepEqual([...loadRecord(root).keys()], [DESTINATION]);
+  });
+
+  test("a managed file that is still shipped and missing stays a conflict", () => {
+    unlinkSync(path);
+    assert.throws(
+      () => buildInstallPlan(root, profile, "setup", { outputs }),
+      { name: "ManagedConflict", message: `managed file is missing; refusing to recreate without resolution: ${DESTINATION}` },
+    );
+  });
+
   test("approving the files without the record stops on the record approval", () => {
     const preview = buildInstallPlan(root, profile, "setup", { outputs });
     const { approvals, deletionApprovals } = approvalsFrom(preview);

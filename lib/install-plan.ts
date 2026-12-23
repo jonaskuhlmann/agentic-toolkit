@@ -111,9 +111,10 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
     proposedRecord.set(destination, { profile_id: profile.profileId, output_sha256: sha256(content) });
   }
 
+  // A managed file the toolkit no longer ships and that is already gone needs nothing: classifyDeletion
+  // returns null and its entry is left out of the proposed record, which the record diff shows.
   const deletions: PlannedDeletion[] = [];
   const reviewDeletions: DeletionApproval[] = [];
-  const pendingDeletions = new Set<string>();
   for (const destination of existing.keys()) {
     if (outputs.has(destination)) continue;
     let deletion: PlannedDeletion | null;
@@ -126,7 +127,6 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
       const before = readCurrent(root, destination);
       if (before !== null) reviewDeletions.push(deletionApproval(operation, destination, sha256(before)));
       // Left out of the proposed record as if the deletion were approved.
-      pendingDeletions.add(destination);
       continue;
     }
     if (deletion !== null) deletions.push(deletion);
@@ -162,20 +162,6 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
       pending.push(error.message);
       reviewWrites.push({ destination: ".gitignore", content: ignoreContent, before: readCurrent(root, ".gitignore"), action: "approval-required" });
     }
-  }
-
-  for (const [destination, entry] of existing) {
-    if (
-      outputs.has(destination) || proposedRecord.has(destination) || pendingDeletions.has(destination) ||
-      deletions.some((item) => item.destination === destination)
-    ) {
-      continue;
-    }
-    if (readCurrent(root, destination) === null) {
-      pending.push(`managed file is missing; refusing to recreate without resolution: ${destination}`);
-      continue;
-    }
-    proposedRecord.set(destination, { ...entry });
   }
 
   // The record protects itself: an existing record is treated as managed output.

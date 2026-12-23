@@ -13,6 +13,7 @@ import { PROJECT_CONFIG_PATH, projectFor, projectOutputs, readProject } from "..
 import { parseApprovals, parseDeletionApprovals } from "../state/approvals.ts";
 import { LOCAL_PATH } from "../state/paths.ts";
 import type { Preferences } from "../state/preferences.ts";
+import { loadRecord } from "../state/record.ts";
 import type { ApplyWrite } from "../state/writes.ts";
 import type { Mode } from "../structure-plan.ts";
 import { CancelledError } from "../ui/index.ts";
@@ -34,6 +35,7 @@ import { followUpBootstraps, offerInitialCommit, runWorkspaceSync, workspaceHint
 import type { InitialCommit } from "./follow-up.ts";
 import { ensureIgnores } from "./ignore-rules.ts";
 import { worktreeSettings } from "./location.ts";
+import { describeOldCalls, findOldCalls } from "./old-calls.ts";
 import { samePreferences, updatedPreferencesFor } from "./preferences.ts";
 import type { PrimaryEntry } from "./primary.ts";
 import type { Progress } from "./progress.ts";
@@ -72,6 +74,8 @@ export async function runSetup(
   args: SetupArgs,
   { ui, out, applyWrite, mode, structure = [], initialized = false, primaryEntry = null, progress = null }: SetupContext,
 ): Promise<number> {
+  // The notice opens the output of a setup, so it shows when nothing changes or a conflict stops the run.
+  out(describeOldCalls(findOldCalls(root, profile, loadRecord(root))));
   progress?.enter("Settings");
   const worktree = await worktreeSettings(root, profile, preferences, args, ui, out, mode);
   const project = readProject(root);
