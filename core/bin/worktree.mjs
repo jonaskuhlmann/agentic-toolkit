@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Create a ready Git worktree for a task, installed by agentic-toolkit setup as
 // .agentic-toolkit/bin/worktree.mjs. Self-contained: Node standard library only.
 //

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // agentic-toolkit command-line entry point (replaces the removed Python CLI).
 // setup manages generated files in a target Git working tree; generate writes
 // ordinary files into a separate output directory.
