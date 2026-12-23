@@ -111,8 +111,9 @@ export function buildInstallPlan(root: string, profile: Profile, operation: stri
     proposedRecord.set(destination, { profile_id: profile.profileId, output_sha256: sha256(content) });
   }
 
-  // A managed file the toolkit no longer ships and that is already gone needs nothing: classifyDeletion
-  // returns null and its entry is left out of the proposed record, which the record diff shows.
+  // A managed file that this setup no longer writes (not shipped any more or not selected) and that is
+  // already gone needs nothing: classifyDeletion returns null and its entry is left out of the proposed
+  // record, which the record diff shows.
   const deletions: PlannedDeletion[] = [];
   const reviewDeletions: DeletionApproval[] = [];
   for (const destination of existing.keys()) {

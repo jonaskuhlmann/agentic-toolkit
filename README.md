@@ -1049,9 +1049,10 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
-- **Deleted old scripts no longer stop an update.** A managed file the toolkit
-  no longer ships and that is already gone, such as one of the three `.mjs`
-  scripts you deleted, is dropped from `managed.json` instead of stopping setup.
+- **Deleted old scripts no longer stop an update.** A managed file that
+  setup no longer needs and that is already gone, such as one of the three
+  `.mjs` scripts you deleted, is dropped from `managed.json` instead of stopping
+  setup.
 - **Setup names old calls.** It lists every line in `CLAUDE.md`, `AGENTS.md` and
   your own skills and agents that still points at a removed `.mjs` script, with
   file and line. It changes none of these files and does not change the exit
