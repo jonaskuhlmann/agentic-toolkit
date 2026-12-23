@@ -154,7 +154,7 @@ enter the Primary Repository's URL. When the clone carries a committed
   documentation repository the list names, else from its single own repository
   (it stops instead when that folder already exists, or when the list names no
   Primary Repository unambiguously);
-- clones every listed repository with `workspace.mjs sync` and writes
+- clones every listed repository with `workspace.ts sync` and writes
   the workspace map (`INDEX.md` unless `index_file` names another file).
 
 ## First Commit
@@ -192,7 +192,7 @@ selection question.
 | add repository | asks URLs as in [Repositories](#repositories); shows the `workspace.json` diff, then clones after approval |
 | remove repository | multi-select; removes only the `workspace.json` entry (approved diff); the clone stays on disk |
 | change role | switches a listed repository between `own` and `reference` (not the Primary Repository); see below |
-| sync | runs `workspace.mjs sync`: clones missing repositories, fast-forwards the others, rewrites the workspace map |
+| sync | runs `workspace.ts sync`: clones missing repositories, fast-forwards the others, rewrites the workspace map |
 | update toolkit (default) | the update below, with diff approvals |
 | change settings | host, the team's optional skills (with `project.json`) and worktree bootstrap steps |
 | make this the Documentation Repo | converts the installation to a documentation workspace; shown only when the Primary Repository is not one yet; see [Converting an Installation](#converting-an-installation) |
@@ -270,11 +270,11 @@ none. In addition:
 | `.agentic-toolkit/managed.json` | shared, commit it | `toolkit_version` and the hash of every managed file |
 | `.agentic-toolkit/local.json` | personal, Git-ignored | host and worktree location; no host when `project.json` exists |
 | `.agentic-toolkit/worktree.json` | shared, commit it | confirmed bootstrap `copy` files and `commands` |
-| `.agentic-toolkit/bin/worktree.mjs` | shared, commit it | creates a task worktree |
-| `.agentic-toolkit/bin/task.mjs` | shared, commit it | reads and advances `tasks/<slug>/status.json` and binds code repositories, installed by every setup |
+| `.agentic-toolkit/bin/worktree.ts` | shared, commit it | creates a task worktree |
+| `.agentic-toolkit/bin/task.ts` | shared, commit it | reads and advances `tasks/<slug>/status.json` and binds code repositories, installed by every setup |
 | `<host-dir>/worktrees/.gitignore` | personal, ignores itself | `*`, only for the `repo` location |
 | `.agentic-toolkit/workspace.json` | shared, commit it | repository list, only for the `workspace` location |
-| `.agentic-toolkit/bin/workspace.mjs` | shared, commit it | workspace sync, lock and status, only for `workspace` |
+| `.agentic-toolkit/bin/workspace.ts` | shared, commit it | workspace sync, lock and status, only for `workspace` |
 | `.agentic-toolkit/project.json` | shared, commit it | team settings, only in a [Documentation Repo](#documentation-repo) |
 | `.agentic-toolkit/worktree-repos/<name>.json` | shared, commit it | confirmed bootstrap steps of a code repository, only in a [Documentation Repo](#code-worktrees) |
 | `team/README.md` | team-owned, commit it | free team area, created once in a [Documentation Repo](#documentation-repo); not recorded in `managed.json` |
@@ -339,7 +339,7 @@ steps directly.
 - Changing an existing `worktree.json` is a diff you approve like any other
   managed-file change.
 - `--no-worktree` skips the location and bootstrap questions and installs none
-  of the worktree files or the `setup-worktree` skill; `task.mjs` is still
+  of the worktree files or the `setup-worktree` skill; `task.ts` is still
   installed. It cannot be combined with the worktree or workspace flags.
 
 ## Create Your First Worktree
@@ -347,8 +347,8 @@ steps directly.
 From the main checkout of the target:
 
 ```text
-bun .agentic-toolkit/bin/worktree.mjs <slug> --dry-run
-bun .agentic-toolkit/bin/worktree.mjs <slug>
+bun .agentic-toolkit/bin/worktree.ts <slug> --dry-run
+bun .agentic-toolkit/bin/worktree.ts <slug>
 ```
 
 `<slug>` uses lowercase letters, digits and hyphens. A task with a Jira issue
@@ -377,14 +377,14 @@ Every new task gets `tasks/<slug>/status.json`, and `01-task.md` no longer
 carries a `status:` key. It records the state, the responsible person, the
 current assignees, the code-repository binding, and a short history of who
 changed what and when. Identities are Git user names; no email address is
-stored. The skills write the file only through the installed `task.mjs`:
+stored. The skills write the file only through the installed `task.ts`:
 
 ```text
-bun .agentic-toolkit/bin/task.mjs status <slug>                 # print
-bun .agentic-toolkit/bin/task.mjs status <slug> --init          # create, state captured
-bun .agentic-toolkit/bin/task.mjs status <slug> --state design  # advance, append history
-bun .agentic-toolkit/bin/task.mjs bind <slug> <repository>       # bind a code repository
-bun .agentic-toolkit/bin/task.mjs bind <slug> --branch <branch>  # single repository: bind the task branch
+bun .agentic-toolkit/bin/task.ts status <slug>                 # print
+bun .agentic-toolkit/bin/task.ts status <slug> --init          # create, state captured
+bun .agentic-toolkit/bin/task.ts status <slug> --state design  # advance, append history
+bun .agentic-toolkit/bin/task.ts bind <slug> <repository>       # bind a code repository
+bun .agentic-toolkit/bin/task.ts bind <slug> --branch <branch>  # single repository: bind the task branch
 ```
 
 | Skill | State it sets |
@@ -406,9 +406,9 @@ only on explicit request. A task created before `status.json` existed is read
 from the `status:` key of its `01-task.md` and reported as legacy; its
 `status.json` is written on the next explicit status change.
 
-Without a Documentation Repo (single repository), `worktree.mjs <slug>` records
+Without a Documentation Repo (single repository), `worktree.ts <slug>` records
 the task branch itself when `tasks/<slug>/status.json` exists in the new worktree
-(`binding.branch` set, `binding.repositories` empty), and `task.mjs bind <slug>
+(`binding.branch` set, `binding.repositories` empty), and `task.ts bind <slug>
 --branch <branch>` does the same by hand; a `--dry-run` names the binding. Both
 also write the binding into the other checkout's copy of `status.json` when it
 exists: the main checkout, or the worktree on the task branch. The main
@@ -417,7 +417,7 @@ checkout's copy is then an uncommitted change. The
 branch is missing or switched, from the worktree and from the main checkout.
 
 `bind` records the task's code repositories in a
-[Documentation Repo](#code-worktrees); `worktree.mjs --repo` calls it for you.
+[Documentation Repo](#code-worktrees); `worktree.ts --repo` calls it for you.
 All repositories of a task share one branch: the first bind sets it to
 `branch_prefix` plus the slug (or `--branch <branch>`), and every later bind
 must use the same branch. `--branch <branch> --rebind` changes the branch of
@@ -503,14 +503,14 @@ the repository as path; setup never moves it.
   remote, `file://` or absolute local paths. Interactive first setup asks for
   further repositories by URL (see [Repositories](#repositories)).
 - The preview lists the `workspace.json` diff; after approval setup writes the
-  files and runs `workspace.mjs sync` once, which creates the folders, clones
+  files and runs `workspace.ts sync` once, which creates the folders, clones
   the listed repositories and writes the workspace map.
 - To add or remove a repository later, use the [rerun menu](#rerun-menu), the
   flags, or a reviewed, committed change of `.agentic-toolkit/workspace.json`.
   Being listed there authorizes cloning. Removing an entry leaves its clone in
   place.
 
-`bun .agentic-toolkit/bin/workspace.mjs sync` clones missing repositories and
+`bun .agentic-toolkit/bin/workspace.ts sync` clones missing repositories and
 fast-forwards existing ones; a clone with local changes, on another branch or
 diverged is left unchanged and reported. `status` shows path, branch, commit
 and ahead/behind for each clone.
@@ -519,7 +519,7 @@ To give the whole team the same commits, lock the workspace and commit the
 lock file:
 
 ```text
-bun .agentic-toolkit/bin/workspace.mjs sync --lock
+bun .agentic-toolkit/bin/workspace.ts sync --lock
 git add .agentic-toolkit/workspace.lock.json && git commit -m "Lock workspace"
 ```
 
@@ -541,7 +541,7 @@ the lock are synced as usual and marked as not in the lock. A later plain
 repositories for the team; `tasks/<slug>/refs.lock` (below) pins only the
 reference repositories for one task.
 
-With the workspace location, `worktree.mjs <slug>` first syncs (a failed sync
+With the workspace location, `worktree.ts <slug>` first syncs (a failed sync
 creates nothing), then creates the worktree and writes
 `tasks/<slug>/refs.lock` with the commit and relative path of every reference
 repository; an existing lock stays unchanged. `--no-sync` skips sync and lock.
@@ -584,7 +584,7 @@ team-docs/
   and Codex CLI (see [Hosts and Limits](#hosts-and-limits)). The host loads it
   in every session opened in the Documentation Repo, with or without a skill.
   It holds
-  pointers only: the workspace map (`INDEX.md` or `index_file`), `workspace.mjs status`, the code
+  pointers only: the workspace map (`INDEX.md` or `index_file`), `workspace.ts status`, the code
   repositories' own instructions, the search boundary, the rule that another
   task's worktree is out of scope unless the user names it, and the
   `task start` command. Its paths are relative to the Documentation Repo in
@@ -668,7 +668,7 @@ bunx github:jonaskuhlmann/agentic-toolkit /path/to/doc-repo --host claude-code \
   `/worktrees/` and the workspace map, next to `local.json`, for your
   approval. `sync` checks all rules first and stops without creating anything
   when one is missing, so clones and worktrees never show up in `git status`
-  of the Documentation Repo. `worktree.mjs` checks the rule for its own
+  of the Documentation Repo. `worktree.ts` checks the rule for its own
   worktree folder (also with `--no-sync`); the other rules are the job of
   `sync`, which it runs first by default.
 - **Tracked paths.** Setup and `sync` refuse, before writing or creating
@@ -750,7 +750,7 @@ and the team commits it.
   host before it asks for the URL, and the team host then replaces that
   answer with a note.
 - `local.json` holds no host while `project.json` exists; the installed
-  `worktree.mjs` reads the host from `project.json` and falls back to
+  `worktree.ts` reads the host from `project.json` and falls back to
   `local.json` for installations without it.
 - Change the host or the optional skills through the rerun menu's change
   settings. The `project.json` diff is shown before it is written, and the
@@ -764,13 +764,13 @@ The toolkit knows every settings file in `.agentic-toolkit/`: `workspace.json`,
 `project.json`, `worktree.json`, each `worktree-repos/<name>.json`, the
 skill-owned `test-management.json`
 (written by `/create-test-plan`, optional), `workspace.lock.json` (written by
-`workspace.mjs sync --lock`, optional) and the personal `local.json`
+`workspace.ts sync --lock`, optional) and the personal `local.json`
 (checked only for being Git-ignored). A join and a rerun list each invalid
 file and each missing required file under "Settings need attention" and
 continue. They also warn when `managed.json` was written by a newer toolkit
 than the one running; rewriting the managed files with the older version
 then needs an explicit approval.
-`bun .agentic-toolkit/bin/workspace.mjs status` prints the state of every
+`bun .agentic-toolkit/bin/workspace.ts status` prints the state of every
 settings file and the toolkit version that wrote the managed files.
 
 ### Code Worktrees
@@ -780,8 +780,8 @@ worktree. Code changes happen in a worktree per code repository, created from
 the Documentation Repo's checkout for a task that has a `status.json`:
 
 ```text
-bun .agentic-toolkit/bin/worktree.mjs order-export --repo product-a
-bun .agentic-toolkit/bin/worktree.mjs order-export --repo service-b
+bun .agentic-toolkit/bin/worktree.ts order-export --repo product-a
+bun .agentic-toolkit/bin/worktree.ts order-export --repo service-b
 ```
 
 - `--repo <name>` names an `own` repository of `workspace.json`; without it,
@@ -791,7 +791,7 @@ bun .agentic-toolkit/bin/worktree.mjs order-export --repo service-b
   `branch_prefix` plus the slug for the first repository, the bound branch for
   every later one. A second repository can join a task at any time.
 - The script syncs the workspace first, then records the binding in
-  `tasks/<slug>/status.json` with `task.mjs bind`.
+  `tasks/<slug>/status.json` with `task.ts bind`.
 - The code worktree gets no `tasks/` folder. Task artifacts and `refs.lock`
   stay in the Documentation Repo's `tasks/<slug>/`; the lock's paths are
   relative to the Documentation Repo.
@@ -805,7 +805,7 @@ bun .agentic-toolkit/bin/worktree.mjs order-export --repo service-b
   when confirmed. A later rerun proposes them for other clones; an existing
   file is kept.
 - Later code repositories added through the rerun menu or `--workspace-repo`
-  are `own` by default, so `worktree.mjs <slug> --repo <name>` works at once;
+  are `own` by default, so `worktree.ts <slug> --repo <name>` works at once;
   the next steps name that command for each new source repository.
 
 In a Documentation Repo, `create-plan` gives every plan phase a
@@ -814,7 +814,7 @@ repository.
 
 ### Task Sync Check
 
-Every task skill starts with `bun .agentic-toolkit/bin/task.mjs check <slug>`.
+Every task skill starts with `bun .agentic-toolkit/bin/task.ts check <slug>`.
 You can run it yourself at any time.
 
 | Finding | Level | Offered fix |
@@ -853,7 +853,7 @@ A Documentation Repo task runs in two kinds of sessions:
   Documentation Repo's checkout; `/create-plan` offers it after the plan:
 
 ```text
-bun .agentic-toolkit/bin/task.mjs start order-export
+bun .agentic-toolkit/bin/task.ts start order-export
 ```
 
 1. The command runs the [Task Sync Check](#task-sync-check). A hard mismatch
@@ -863,7 +863,7 @@ bun .agentic-toolkit/bin/task.mjs start order-export
    box, or the phase given with `--phase N`. A phase is finished when every
    box is checked or its title carries ✅.
 3. Every repository on the phase's `Repositories:` line must be bound to the
-   task. The start command stops with the `worktree.mjs ... --repo` command
+   task. The start command stops with the `worktree.ts ... --repo` command
    otherwise. It also stops for `Repositories: none` and for a phase without
    the line.
 4. It moves the task state to `implementing` and opens the team host from
@@ -982,12 +982,12 @@ agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                 [--approve-delete PATH=SHA256]... [--authorize] [--initial-commit]
                 [--non-interactive]
 
-bun .agentic-toolkit/bin/worktree.mjs <slug> [--repo NAME] [--from <ref>] [--dry-run] [--no-sync] | --list-stale
-bun .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
-bun .agentic-toolkit/bin/task.mjs status <slug> [--init] [--state STATE] [--responsible NAME] [--assignees A,B]
-bun .agentic-toolkit/bin/task.mjs bind <slug> <repository> [--branch BRANCH] [--rebind]
-bun .agentic-toolkit/bin/task.mjs check <slug> [--fix]
-bun .agentic-toolkit/bin/task.mjs start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/worktree.ts <slug> [--repo NAME] [--from <ref>] [--dry-run] [--no-sync] | --list-stale
+bun .agentic-toolkit/bin/workspace.ts sync [--lock | --locked] | lock <task-dir> | status
+bun .agentic-toolkit/bin/task.ts status <slug> [--init] [--state STATE] [--responsible NAME] [--assignees A,B]
+bun .agentic-toolkit/bin/task.ts bind <slug> <repository> [--branch BRANCH] [--rebind]
+bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
+bun .agentic-toolkit/bin/task.ts start <slug> [--phase N] [--print]
 ```
 
 | Flag | Effect |

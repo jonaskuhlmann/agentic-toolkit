@@ -72,7 +72,7 @@ parent folder and no skill invoked:
 - Claude Code 2.1.330 (`claude -p`, workspace `dr124-founder`): asked where
   the code repositories are and which one implements the CSV export, the
   session's first command was `cat ../../INDEX.md` from the generated
-  `CLAUDE.md`, followed by `workspace.mjs status`. It searched only
+  `CLAUDE.md`, followed by `workspace.ts status`. It searched only
   `repos/product-a` and `repos/service-b` and answered with the correct
   paths. No access outside the workspace.
 - GitHub Copilot CLI 1.0.97 (`copilot -p`, `--host copilot-vscode` workspace
@@ -92,17 +92,17 @@ In a workspace with a Documentation Repo, the code repositories carry no
 toolkit files. An implementation session therefore starts in the Documentation
 Repo on every host, where the skills live, and attaches the phase's code
 worktrees (decision D15). The split into a "full" and a "fallback" model ended
-with this change; there is one first prompt for all hosts. `task.mjs start
+with this change; there is one first prompt for all hosts. `task.ts start
 <slug>` opens it per host:
 
-| Host | What `task.mjs start` runs | Attach argument basis | Runtime check (D14) |
+| Host | What `task.ts start` runs | Attach argument basis | Runtime check (D14) |
 | --- | --- | --- | --- |
 | Claude Code CLI | `cd <Documentation Repo> && claude '<first prompt>' --add-dir <worktree>...` | `claude --help` of Claude Code 2.1.327 lists `--add-dir <directories...>` as "More directories Claude can access" | Pending manual verification |
 | Copilot in VS Code | `cd <Documentation Repo> && code . --add <worktree>...`; the first prompt is printed for the chat | `code --help` lists `-a, --add <folder>` as "Add folder(s) to the last active window" | Pending manual verification |
 | Codex CLI | `cd <Documentation Repo> && codex '<first prompt>' --add-dir <worktree>...` | Taken from the specification of this change; Codex CLI is not installed in the test environment, so the flag is not verified here | Pending manual verification |
 
 Runtime check (D14), pending manual verification: in a scratch documentation
-workspace, `task.mjs start` opens each host in the Documentation Repo. The check
+workspace, `task.ts start` opens each host in the Documentation Repo. The check
 confirms that the agent can edit a file and run a command in the attached
 worktree without a path prompt. Skill loading needs no check, because the
 skills live in the Documentation Repo where the session starts. No result is

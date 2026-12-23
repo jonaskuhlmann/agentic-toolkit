@@ -58,7 +58,7 @@ The suites under `test/` cover:
 - `preview.test.mjs`: unified-diff hunk order against recorded fixtures.
 - `worktree-config.test.mjs` and `worktree-script.test.mjs`: the four worktree
   locations, bootstrap detection and confirmation, `--worktree-copy`,
-  `--worktree-command`, `--no-worktree`, and the installed `worktree.mjs`
+  `--worktree-command`, `--no-worktree`, and the installed `worktree.ts`
   (branch reuse, path-exists stop, no overwrite, `--dry-run`, `--from`, task
   directory, `--list-stale`).
 - `workspace-config.test.mjs` and `workspace-script.test.mjs`: team workspace
@@ -84,7 +84,7 @@ The suites under `test/` cover:
 - `e2e-flow.test.mjs`: the flow after stage 1: bootstrap detection in the
   cloned checkout, the remote default branch and `--primary-repo URL#BRANCH`,
   the first commit (only for repositories created in the run; one commit after
-  which `worktree.mjs` works), further repositories without toolkit files, a
+  which `worktree.ts` works), further repositories without toolkit files, a
   failing further repository with exit status 1, the URL-only repository loop
   with the `main` fallback, and the next steps (AC-04, AC-05, AC-09–AC-11,
   AC-15, AC-16).
@@ -121,7 +121,7 @@ The suites under `test/` cover:
 
 Release 1.3.0 changes behavior that earlier checks pinned: the default primary
 role, the setup transcript wording, the `--workspace-repo` default role, the
-`task.mjs start` session location and the join role question. The tests
+`task.ts start` session location and the join role question. The tests
 assert the new behavior; the breaking changes are listed in the README under
 Release Notes.
 

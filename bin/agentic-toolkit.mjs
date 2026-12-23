@@ -80,7 +80,7 @@ import {
   workspaceOutputs,
 } from "../lib/workspace-config.mjs";
 import { CancelledError, UiError, createUi } from "../lib/ui/index.mjs";
-import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.mjs";
+import { DEFAULT_INDEX_FILE, indexFileProblem, trackedRootLayoutMessage, trackedRootLayoutPaths, validBranch, validIndexFile, validName, validUrl } from "../core/bin/workspace.ts";
 
 const USAGE = `usage: agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                        [--mode single|workspace] [--primary-repo URL[#BRANCH]] [--primary-name NAME]
@@ -478,7 +478,7 @@ async function worktreeSettings(root, profile, preferences, args, ui, out, mode)
   // The documentation repository never gets a task worktree; only its code repositories do.
   out(self?.role === "documentation"
     ? `Worktree location: workspace (${join(workspace.root, "worktrees")}/<repository>/<slug>; ` +
-      `code repositories only: worktree.mjs <slug> --repo <repository>)\n`
+      `code repositories only: worktree.ts <slug> --repo <repository>)\n`
     : `Worktree location: ${location} (${directory}/<slug>)\n`);
   if (workspace) out(describeWorkspace(workspace.root, root, workspace.repositories, workspace.indexFile));
   const bootstrap = await confirmBootstrap(root, args, ui, out);

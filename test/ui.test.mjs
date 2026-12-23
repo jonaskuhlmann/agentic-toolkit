@@ -486,7 +486,7 @@ describe("PTY: Ctrl+C while a spinner runs (R18)", { skip: ptySkip }, () => {
     assert.equal(result.completedSteps, 2, result.output);
     assert.equal(result.status, 2, result.output);
     assert.match(result.output, /cancelled: syncing the workspace/);
-    assert.match(result.output, /cancelled \(Ctrl\+C\); already done: workspace sync interrupted \(finished clones stay\); rerun: bun \.agentic-toolkit\/bin\/workspace\.mjs sync/);
+    assert.match(result.output, /cancelled \(Ctrl\+C\); already done: workspace sync interrupted \(finished clones stay\); rerun: bun \.agentic-toolkit\/bin\/workspace\.ts sync/);
     assertTerminated(shim.pidFile);
   });
 });

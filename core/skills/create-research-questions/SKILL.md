@@ -13,14 +13,14 @@ These questions will be used by another agent to research the codebase.
 
 ## Task Sync Check
 
-Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+Before reading any task artifact, when `.agentic-toolkit/bin/task.ts` is
+installed, run `bun .agentic-toolkit/bin/task.ts check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
 warnings to the user and continue. Exit 0 means the task is in sync. Never run
 the offered fixes or suggested Git commands yourself; the user applies fixes
-with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
+with `task.ts check <task-slug> --fix` in a terminal, which asks before each.
 
 ## Reference Repositories
 
@@ -29,7 +29,7 @@ read-only reference repositories pinned for this task. Read it as well; it is
 the one exception to not reading other task artifacts.
 `repositories` maps each reference repository to its pinned commit, and `paths`
 maps it to its directory relative to the working-tree root (for example
-`../../../refs/<repository>`). `bun .agentic-toolkit/bin/workspace.mjs status`
+`../../../refs/<repository>`). `bun .agentic-toolkit/bin/workspace.ts status`
 prints the absolute paths. Include the reference repositories in the lightweight
 research, give sub-agents their absolute paths, and never edit, commit, fetch, or
 run scripts in them. Name each relevant reference repository with its path and

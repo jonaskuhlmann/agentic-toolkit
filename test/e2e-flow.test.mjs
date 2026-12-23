@@ -42,7 +42,7 @@ const commitCount = (path) => Number(git(path, ["rev-list", "--count", "HEAD"], 
 const hasHead = (path) => spawnSync("git", ["-C", path, "rev-parse", "--verify", "--quiet", "HEAD"], { env }).status === 0;
 
 describe("first commit (R11)", () => {
-  test("a repository created by setup gets exactly one commit with the toolkit files; worktree.mjs works (AC-10)", () => {
+  test("a repository created by setup gets exactly one commit with the toolkit files; worktree.ts works (AC-10)", () => {
     const result = setup(["--mode", "workspace", "--primary-name", "app", "--primary-role", "own", "--initial-commit", ...AUTHORIZED]);
     assert.equal(result.status, 0, result.stderr + result.stdout);
     assert.match(result.stdout, /First commit/);
@@ -51,7 +51,7 @@ describe("first commit (R11)", () => {
     assert.equal(commitCount(primary()), 1);
     const files = git(primary(), ["ls-files"], env).split("\n");
     for (const path of [".claude/skills/create-task/SKILL.md", ".agentic-toolkit/managed.json", ".agentic-toolkit/workspace.json",
-      ".agentic-toolkit/bin/worktree.mjs", ".gitignore"]) {
+      ".agentic-toolkit/bin/worktree.ts", ".gitignore"]) {
       assert.ok(files.includes(path), `committed: ${path}`);
     }
     assert.ok(!files.includes(".agentic-toolkit/local.json"), "personal settings stay uncommitted");
@@ -60,7 +60,7 @@ describe("first commit (R11)", () => {
     assert.doesNotMatch(result.stdout, /not fast-forwarded/);
     assert.match(result.stdout, /First save \(commit\) created: [0-9a-f]{12} "Add agentic-toolkit setup for claude-code"/);
 
-    const worktree = spawnSync(process.execPath, [join(primary(), ".agentic-toolkit/bin/worktree.mjs"), "task-one"], { cwd: primary(), encoding: "utf8", env });
+    const worktree = spawnSync(process.execPath, [join(primary(), ".agentic-toolkit/bin/worktree.ts"), "task-one"], { cwd: primary(), encoding: "utf8", env });
     assert.equal(worktree.status, 0, worktree.stderr + worktree.stdout);
     assert.ok(existsSync(join(target, "worktrees", "app", "task-one", ".claude/skills/create-task/SKILL.md")));
   });

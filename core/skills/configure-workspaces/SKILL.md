@@ -107,11 +107,11 @@ Infer a complete proposal from project files and existing toolkit settings.
 - Infer useful bootstrap commands from scripts, package-manager files, Makefile,
     and README. Keep the existing `worktree.json` unless the user asks to change
     it; a change goes through the CLI flags `--worktree-command CMD` (repeatable),
-    which store confirmed commands that `worktree.mjs` later runs in new worktrees.
+    which store confirmed commands that `worktree.ts` later runs in new worktrees.
 - Identify useful local files by name only, including `.env`, `.env.local`,
     `.env.development.local`, and host-local settings. Do not read or copy secrets
     or save globs. A file the user confirms goes through `--worktree-copy PATH`
-    (repeatable, relative path); `worktree.mjs` copies it only when missing.
+    (repeatable, relative path); `worktree.ts` copies it only when missing.
     Each flag replaces only its own list.
 - Keep personal values only in Git-ignored `.agentic-toolkit/local.json`.
 
@@ -295,7 +295,7 @@ or `$patch` removal. Each target and its exact diffs need separate authorization
 ### Local-file transfer semantics
 
 There is no additive `copyGlobs` merge. A proposal may name useful local files;
-only files the user confirms are stored in `worktree.json`, and `worktree.mjs`
+only files the user confirms are stored in `worktree.json`, and `worktree.ts`
 copies them into a new worktree only when missing there. Configuration itself
 copies nothing; do not propose credentials without explicit privacy review.
 

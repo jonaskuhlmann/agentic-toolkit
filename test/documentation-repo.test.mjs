@@ -100,7 +100,7 @@ test("first setup marks the Documentation Repo; a second member joins it through
   assert.match(result.stdout, /^ {2}this repository: team-docs \(documentation, main\) at /m);
   assert.match(result.stdout, /^create: team\/README\.md$/m);
   assert.match(result.stdout, /^create: \.claude\/skills\/create-task\/SKILL\.md$/m);
-  assert.match(result.stdout, /^Worktree location: workspace \(.*\/worktrees\/<repository>\/<slug>; code repositories only: worktree\.mjs <slug> --repo <repository>\)$/m);
+  assert.match(result.stdout, /^Worktree location: workspace \(.*\/worktrees\/<repository>\/<slug>; code repositories only: worktree\.ts <slug> --repo <repository>\)$/m);
   assert.doesNotMatch(result.stdout, /worktrees\/team-docs\//, "the documentation repo never gets a task worktree");
   assert.match(result.stdout, /^cloned: product-a \(own\)/m);
   assert.match(result.stdout, /^cloned: service-b \(own\)/m);
@@ -108,7 +108,7 @@ test("first setup marks the Documentation Repo; a second member joins it through
 
   // Layout of the Documentation Repo: managed skills, settings, and the free team area.
   assert.ok(existsSync(join(docs, ".claude", "skills", "create-task", "SKILL.md")));
-  for (const file of ["workspace.json", "project.json", "worktree.json", "managed.json", "local.json", "bin/workspace.mjs", "bin/worktree.mjs"]) {
+  for (const file of ["workspace.json", "project.json", "worktree.json", "managed.json", "local.json", "bin/workspace.ts", "bin/worktree.ts"]) {
     assert.ok(existsSync(join(docs, ".agentic-toolkit", file)), file);
   }
   // Team settings (Phase 2): committed and managed; the host is no personal value.
@@ -148,7 +148,7 @@ test("first setup marks the Documentation Repo; a second member joins it through
   assert.match(joined.stdout, /Joining the workspace listed in \.agentic-toolkit\/workspace\.json \(4 repositories; list kept unchanged\):/);
   assert.match(joined.stdout, /Workspace repositories: keeping \.agentic-toolkit\/workspace\.json \(team-docs: documentation, product-a: own, service-b: own, producer-x: reference\)/);
   assert.doesNotMatch(joined.stdout, /^create: /m, "the joiner writes no toolkit file, not even the team area");
-  assert.match(joined.stdout, /^Worktree location: workspace \(.*\/worktrees\/<repository>\/<slug>; code repositories only: worktree\.mjs <slug> --repo <repository>\)$/m);
+  assert.match(joined.stdout, /^Worktree location: workspace \(.*\/worktrees\/<repository>\/<slug>; code repositories only: worktree\.ts <slug> --repo <repository>\)$/m);
   assert.doesNotMatch(joined.stdout, /worktrees\/team-docs\//, "no task worktree path for the documentation repo at join");
   assert.deepEqual(readJson(join(joinedDocs, ".agentic-toolkit/workspace.json")), listed, "both workspaces list the same entries");
   assert.equal(git(joinedDocs, ["status", "--porcelain"], env), "", "tracked files unchanged; local.json is ignored");
@@ -511,14 +511,14 @@ describe("per-repository worktree bootstrap (Phase 5)", () => {
   test("steps detected in a code repository's clone are proposed, stored only when confirmed, then kept", () => {
     const { founder, result } = founderSetup();
     assert.equal(result.status, 0, result.stderr + result.stdout);
-    assert.match(result.stdout, /When a task needs changes in product-a, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo product-a/);
+    assert.match(result.stdout, /When a task needs changes in product-a, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.ts <slug> --repo product-a/);
     assert.match(result.stdout, /When a task needs changes in service-b, create a separate working copy/);
     assert.doesNotMatch(result.stdout, /for producer-x when a task needs it/, "a reference repository gets no worktree step");
     assert.match(result.stdout, /When a task needs changes in service-b, create a separate working copy/);
     const docs = join(founder, "repos", "team-docs");
     publish(docs);
     pushCommit(remotes.product, "package-lock.json", "{}\n", env);
-    const sync = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.mjs"), "sync"], { cwd: docs, encoding: "utf8", env });
+    const sync = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.ts"), "sync"], { cwd: docs, encoding: "utf8", env });
     assert.equal(sync.status, 0, sync.stderr + sync.stdout);
     const path = join(docs, ".agentic-toolkit", "worktree-repos", "product-a.json");
 
@@ -544,7 +544,7 @@ describe("per-repository worktree bootstrap (Phase 5)", () => {
     assert.match(kept.stdout, /^Worktree bootstrap for product-a: keeping \.agentic-toolkit\/worktree-repos\/product-a\.json \(copy: none; commands: npm ci\)$/m);
     assert.match(kept.stdout, /Nothing to change/);
 
-    const status = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.mjs"), "status"], { cwd: docs, encoding: "utf8", env });
+    const status = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.ts"), "status"], { cwd: docs, encoding: "utf8", env });
     assert.match(status.stdout, /^ {2}ok {6}\.agentic-toolkit\/worktree-repos\/product-a\.json \(written by the installer, shared\)$/m);
   });
 });
@@ -561,7 +561,7 @@ describe("code repositories are writable and ready for worktrees (Phase 2)", () 
     assert.deepEqual(readJson(join(other, "repos", "team-docs", ".agentic-toolkit/workspace.json")).repositories.map((entry) => entry.role), ["own", "reference"]);
   });
 
-  test("rerun add gives own, proposes the lockfile bootstrap in the same run and worktree.mjs --repo plans a worktree", () => {
+  test("rerun add gives own, proposes the lockfile bootstrap in the same run and worktree.ts --repo plans a worktree", () => {
     const { founder, result } = founderSetup();
     assert.equal(result.status, 0, result.stderr + result.stdout);
     const docs = join(founder, "repos", "team-docs");
@@ -582,14 +582,14 @@ describe("code repositories are writable and ready for worktrees (Phase 2)", () 
     assert.ok(cloned >= 0 && proposal > cloned && stored > proposal, rerun.stdout);
     assert.equal(rerun.stdout.split("create: .agentic-toolkit/worktree-repos/").length, 2, "the follow-up plan holds only this file");
     assert.deepEqual(readJson(join(docs, ".agentic-toolkit/worktree-repos/svc-c.json")), { copy: [], commands: ["npm ci"] });
-    assert.match(rerun.stdout, /When a task needs changes in svc-c, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo svc-c/);
+    assert.match(rerun.stdout, /When a task needs changes in svc-c, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.ts <slug> --repo svc-c/);
     assert.ok(".agentic-toolkit/worktree-repos/svc-c.json" in readJson(join(docs, ".agentic-toolkit/managed.json")).files);
 
     git(docs, ["config", "user.name", "Test"], env);
     mkdirSync(join(docs, "tasks", "demo"), { recursive: true });
-    const init = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.mjs"), "status", "demo", "--init"], { cwd: docs, encoding: "utf8", env });
+    const init = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), "status", "demo", "--init"], { cwd: docs, encoding: "utf8", env });
     assert.equal(init.status, 0, init.stderr + init.stdout);
-    const worktree = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.mjs"), "demo", "--repo", "svc-c", "--dry-run"], { cwd: docs, encoding: "utf8", env });
+    const worktree = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.ts"), "demo", "--repo", "svc-c", "--dry-run"], { cwd: docs, encoding: "utf8", env });
     assert.equal(worktree.status, 0, worktree.stderr + worktree.stdout);
     assert.match(worktree.stdout, /svc-c/);
   });
@@ -600,7 +600,7 @@ describe("code repositories are writable and ready for worktrees (Phase 2)", () 
     const docs = join(founder, "repos", "team-docs");
     publish(docs);
     pushCommit(remotes.refX, "package-lock.json", "{}\n", env);
-    spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.mjs"), "sync"], { cwd: docs, encoding: "utf8", env });
+    spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/workspace.ts"), "sync"], { cwd: docs, encoding: "utf8", env });
     // action, repository, confirm the move; workspace.json diff, record diff, apply; store the steps, apply
     const rerun = setupWithout(docs, [], ["role", "producer-x", "y", "y", "y", "y", "y", "y", "y", ""].join("\n"));
     assert.equal(rerun.status, 0, rerun.stderr + rerun.stdout);

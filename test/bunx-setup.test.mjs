@@ -58,7 +58,7 @@ test("bunx setup from a folder writes managed state with toolkit_version", () =>
   assert.ok(existsSync(join(target, ".claude/agents/implementer-agent.md")));
   const ignored = spawnSync("git", ["-C", target, "check-ignore", "-q", "--", ".agentic-toolkit/local.json"]);
   assert.equal(ignored.status, 0, "local settings are Git-ignored");
-  for (const path of [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.mjs", ".claude/worktrees/.gitignore", ".claude/skills/setup-worktree/SKILL.md"]) {
+  for (const path of [".agentic-toolkit/worktree.json", ".agentic-toolkit/bin/worktree.ts", ".claude/worktrees/.gitignore", ".claude/skills/setup-worktree/SKILL.md"]) {
     assert.ok(existsSync(join(target, path)), `default setup installs the worktree workflow: ${path}`);
   }
   const worktrees = spawnSync("git", ["-C", target, "worktree", "list", "--porcelain"], { encoding: "utf8" }).stdout;

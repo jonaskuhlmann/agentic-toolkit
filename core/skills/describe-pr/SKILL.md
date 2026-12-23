@@ -9,7 +9,7 @@ Draft a local description, or create/update a pull request only with separate ex
 
 ## Documentation Repo Worktrees
 
-Applies when `bun .agentic-toolkit/bin/workspace.mjs status` lists this
+Applies when `bun .agentic-toolkit/bin/workspace.ts status` lists this
 checkout as `documentation`. Otherwise this section does not apply and the
 skill works as described elsewhere.
 
@@ -20,8 +20,8 @@ text, not a limit the host enforces. Follow it exactly:
 ```text
 repositories    = the current phase's Repositories: line
 worktree(repo)  = <workspace root>/worktrees/<repo>/<task-slug>
-                  workspace root from workspace.mjs status, repo and branch from
-                  task.mjs status <task-slug>; the first prompt of task.mjs start
+                  workspace root from workspace.ts status, repo and branch from
+                  task.ts status <task-slug>; the first prompt of task.ts start
                   names the same paths. Never guess a path.
 before 1st edit   read AGENTS.md / CLAUDE.md in worktree(repo); no host loads them here
 paths             absolute, or relative to worktree(repo); never to the session folder
