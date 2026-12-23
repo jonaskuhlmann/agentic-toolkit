@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gitEnv } from "./fixtures/workspace-repos.mjs";
 
 const TOOLKIT = fileURLToPath(new URL("..", import.meta.url));
 const PACKAGE = JSON.parse(readFileSync(join(TOOLKIT, "package.json"), "utf8"));
@@ -20,7 +21,7 @@ before(() => {
   // bunx installs below TMPDIR and caches in BUN_INSTALL_CACHE_DIR; the registry
   // address is unreachable on purpose.
   mkdirSync(join(scratch, "tmp"));
-  env = { ...process.env, TMPDIR: join(scratch, "tmp"), BUN_INSTALL_CACHE_DIR: join(scratch, "cache"), npm_config_registry: "http://127.0.0.1:9" };
+  env = { ...gitEnv(join(scratch, "home")), TMPDIR: join(scratch, "tmp"), BUN_INSTALL_CACHE_DIR: join(scratch, "cache"), npm_config_registry: "http://127.0.0.1:9" };
   source = join(scratch, "source");
   for (const entry of ["bin", "lib", "core", "profiles", "package.json"]) cpSync(join(TOOLKIT, entry), join(source, entry), { recursive: true });
 });
