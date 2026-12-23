@@ -10,7 +10,7 @@ You are in the final Plan Writing phase. Convert the structure outline into a co
 ## Task Sync Check
 
 Before reading any task artifact, when `.agentic-toolkit/bin/task.mjs` is
-installed, run `node .agentic-toolkit/bin/task.mjs check <task-slug>` from the
+installed, run `bun .agentic-toolkit/bin/task.mjs check <task-slug>` from the
 working-tree root that holds `tasks/<task-slug>/`. Exit 2 means a hard mismatch
 (a bound code worktree is missing or on another branch) or a check error: report
 the output, including any offered fix, and stop. Exit 1 means drift: show the
@@ -50,7 +50,7 @@ with `task.mjs check <task-slug> --fix` in a terminal, which asks before each.
      changes only task artifacts says `Repositories: none`. Later steps read
      both lines as written.
    - When `.agentic-toolkit/bin/task.mjs` is installed, record the task state: run
-     `node .agentic-toolkit/bin/task.mjs status <task-slug> --state plan` from the
+     `bun .agentic-toolkit/bin/task.mjs status <task-slug> --state plan` from the
      working-tree root that holds `tasks/<task-slug>/`. The script validates the move,
      appends the history entry, and never moves a task back. Report its output; if it
      fails, report the failure and do not edit `status.json` by hand. Pass
@@ -112,7 +112,7 @@ Keep the current branch; branch creation or switching needs explicit authorizati
    checkout after plan approval and explicit phase authorization:
 
    ```text
-   node .agentic-toolkit/bin/task.mjs start <task-slug>
+   bun .agentic-toolkit/bin/task.mjs start <task-slug>
    ```
 
    It runs the task sync check, opens the host in the Documentation Repo and

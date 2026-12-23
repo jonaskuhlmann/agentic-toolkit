@@ -382,7 +382,7 @@ describe("task skills run the check at their start", () => {
   test("each task skill carries the one shared paragraph as its first section", () => {
     const shared = section(TASK_SKILLS[0]).match?.[0];
     assert.ok(shared, "the shared section exists");
-    assert.match(shared, /run `node \.agentic-toolkit\/bin\/task\.mjs check <task-slug>`/);
+    assert.match(shared, /run `bun \.agentic-toolkit\/bin\/task\.mjs check <task-slug>`/);
     assert.match(shared, /Exit 2 means a hard mismatch[\s\S]*and stop\./);
     assert.match(shared, /Exit 1 means drift: show the\nwarnings to the user and continue\./);
     assert.match(shared, /`task\.mjs check <task-slug> --fix` in a terminal, which asks before each\./);

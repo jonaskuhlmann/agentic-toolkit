@@ -9,7 +9,7 @@ You are tasked with creating git commits only for the changes and scope explicit
 
 ## Documentation Repo Worktrees
 
-Applies when `node .agentic-toolkit/bin/workspace.mjs status` lists this
+Applies when `bun .agentic-toolkit/bin/workspace.mjs status` lists this
 checkout as `documentation`. Otherwise this section does not apply and the
 skill works as described elsewhere.
 

@@ -511,7 +511,7 @@ describe("per-repository worktree bootstrap (Phase 5)", () => {
   test("steps detected in a code repository's clone are proposed, stored only when confirmed, then kept", () => {
     const { founder, result } = founderSetup();
     assert.equal(result.status, 0, result.stderr + result.stdout);
-    assert.match(result.stdout, /When a task needs changes in product-a, create a separate working copy: node \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo product-a/);
+    assert.match(result.stdout, /When a task needs changes in product-a, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo product-a/);
     assert.match(result.stdout, /When a task needs changes in service-b, create a separate working copy/);
     assert.doesNotMatch(result.stdout, /for producer-x when a task needs it/, "a reference repository gets no worktree step");
     assert.match(result.stdout, /When a task needs changes in service-b, create a separate working copy/);
@@ -582,7 +582,7 @@ describe("code repositories are writable and ready for worktrees (Phase 2)", () 
     assert.ok(cloned >= 0 && proposal > cloned && stored > proposal, rerun.stdout);
     assert.equal(rerun.stdout.split("create: .agentic-toolkit/worktree-repos/").length, 2, "the follow-up plan holds only this file");
     assert.deepEqual(readJson(join(docs, ".agentic-toolkit/worktree-repos/svc-c.json")), { copy: [], commands: ["npm ci"] });
-    assert.match(rerun.stdout, /When a task needs changes in svc-c, create a separate working copy: node \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo svc-c/);
+    assert.match(rerun.stdout, /When a task needs changes in svc-c, create a separate working copy: bun \.agentic-toolkit\/bin\/worktree\.mjs <slug> --repo svc-c/);
     assert.ok(".agentic-toolkit/worktree-repos/svc-c.json" in readJson(join(docs, ".agentic-toolkit/managed.json")).files);
 
     git(docs, ["config", "user.name", "Test"], env);

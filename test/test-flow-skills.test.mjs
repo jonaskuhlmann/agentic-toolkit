@@ -318,7 +318,7 @@ describe("task status calls", () => {
   for (const [name, call] of Object.entries(CALLS)) {
     test(`${name}: names task.mjs status ${call}`, () => {
       const skill = read(name, "SKILL.md").replace(/\s+/g, " ");
-      assert.ok(skill.includes(`\`node .agentic-toolkit/bin/task.mjs status <task-slug> ${call}\``), `${name}: ${call}`);
+      assert.ok(skill.includes(`\`bun .agentic-toolkit/bin/task.mjs status <task-slug> ${call}\``), `${name}: ${call}`);
       assert.match(skill, /--responsible` or `--assignees` only on explicit user request/, name);
     });
   }
@@ -349,7 +349,7 @@ describe("plan repositories per phase", () => {
 // Repo without a task worktree, and create-research reads the own repositories
 // under the workspace root only.
 describe("documentation workspace guidance", () => {
-  const DETECTION = "`node .agentic-toolkit/bin/workspace.mjs status` prints a line starting with `documentation <name> (this repository)`";
+  const DETECTION = "`bun .agentic-toolkit/bin/workspace.mjs status` prints a line starting with `documentation <name> (this repository)`";
 
   test("create-task captures in tasks/ on the listed branch without a worktree", () => {
     const skill = read("create-task", "SKILL.md").replace(/\s+/g, " ");
@@ -357,7 +357,7 @@ describe("documentation workspace guidance", () => {
     assert.ok(skill.includes("capture directly in `tasks/<task-slug>/` on its listed branch"), "capture location");
     assert.ok(skill.includes("Create no task branch and no worktree for the documentation repository"), "no worktree");
     assert.ok(skill.includes("do not run `worktree.mjs` during capture"), "no worktree.mjs");
-    assert.ok(skill.includes("`node .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`"), "--repo later");
+    assert.ok(skill.includes("`bun .agentic-toolkit/bin/worktree.mjs <task-slug> --repo <repository>`"), "--repo later");
     assert.ok(skill.includes("Never capture a task in a code worktree."), "never in a code worktree");
     assert.ok(skill.includes("Outside a Documentation Repo, when `.agentic-toolkit/bin/worktree.mjs` is installed"), "worktree flow scoped");
   });

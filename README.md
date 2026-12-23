@@ -6,9 +6,9 @@ also installs a small script that starts each task in its own Git worktree.
 Setup starts from a missing or empty folder as well as from an existing
 repository, and can set up a team workspace with several repositories.
 The package has no dependencies and is not published to the npm registry:
-`npx` installs it straight from this GitHub repository, or from a release
-tarball. Apart from fetching the package, network access is limited to the Git
-repositories you name (see [Repositories](#repositories)).
+`bunx` installs it straight from this GitHub repository. Apart from fetching the
+package, network access is limited to the Git repositories you name (see
+[Repositories](#repositories)).
 
 > **Origin:** this framework is extracted from
 > [HumanLayer](https://github.com/humanlayer/humanlayer) (Copyright 2025-2026
@@ -19,50 +19,30 @@ repositories you name (see [Repositories](#repositories)).
 
 ## Requirements
 
-- Node.js 22 or newer, with `npm` and `npx`.
+- Bun 1.3.3 or newer.
 - Git. Creating worktrees needs at least one commit in the repository.
-- No other dependencies: the package uses only the Node standard library.
+- No other dependencies: the package uses only Bun's built-in `node:` modules.
 
 Automated checks run on Linux only. Windows and macOS, and the runtime behavior
 of each host (skill discovery, role delegation), are untested.
 
 ## Install from GitHub
 
-`npx` clones the repository, builds the package and runs setup. Pin a release
+`bunx` fetches the package from this repository and runs setup. Pin a release
 tag so every run uses the same version:
 
 ```text
-npx --yes github:jonaskuhlmann/agentic-toolkit#v1.5.0 /path/to/project
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/project
+bunx github:jonaskuhlmann/agentic-toolkit#<tag> /path/to/project
 ```
 
-Without `#<tag>` npx uses the default branch. This needs Git and access to
-github.com; npx caches the package, so later runs of the same tag do not clone
-again. Every example below that names `./agentic-toolkit-<version>.tgz` works
-the same with `github:jonaskuhlmann/agentic-toolkit#v<version>`.
-
-## Install from the Tarball
-
-You receive two files: `agentic-toolkit-<version>.tgz` and
-`agentic-toolkit-<version>.tgz.sha256`. Keep them outside your project and
-verify the checksum first:
-
-```text
-cd /path/to/package-directory
-sha256sum -c agentic-toolkit-<version>.tgz.sha256
-```
-
-Run setup from that directory and name the tarball with `./`. `npx` treats an
-absolute `.tgz` path as a command, so the relative form is required:
-
-```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/project
-```
+Without `#<tag>` bunx uses the default branch. This needs access to github.com.
+Tags up to `v1.5.0` run on Node.js 22 with `npx`.
 
 The path may be missing, an empty folder, a folder without a repository, or a
-folder inside a Git repository; without a path setup asks for it. `--offline`
-can be added to make sure `npx` never contacts a registry. Nothing from the
-package is copied into the project except the generated files below; later
-task work does not need the tarball.
+folder inside a Git repository; without a path setup asks for it. Nothing from
+the package is copied into the project except the generated files below; later
+task work does not need the package.
 
 ## First Setup
 
@@ -362,8 +342,8 @@ steps directly.
 From the main checkout of the target:
 
 ```text
-node .agentic-toolkit/bin/worktree.mjs <slug> --dry-run
-node .agentic-toolkit/bin/worktree.mjs <slug>
+bun .agentic-toolkit/bin/worktree.mjs <slug> --dry-run
+bun .agentic-toolkit/bin/worktree.mjs <slug>
 ```
 
 `<slug>` uses lowercase letters, digits and hyphens. A task with a Jira issue
@@ -395,11 +375,11 @@ changed what and when. Identities are Git user names; no email address is
 stored. The skills write the file only through the installed `task.mjs`:
 
 ```text
-node .agentic-toolkit/bin/task.mjs status <slug>                 # print
-node .agentic-toolkit/bin/task.mjs status <slug> --init          # create, state captured
-node .agentic-toolkit/bin/task.mjs status <slug> --state design  # advance, append history
-node .agentic-toolkit/bin/task.mjs bind <slug> <repository>       # bind a code repository
-node .agentic-toolkit/bin/task.mjs bind <slug> --branch <branch>  # single repository: bind the task branch
+bun .agentic-toolkit/bin/task.mjs status <slug>                 # print
+bun .agentic-toolkit/bin/task.mjs status <slug> --init          # create, state captured
+bun .agentic-toolkit/bin/task.mjs status <slug> --state design  # advance, append history
+bun .agentic-toolkit/bin/task.mjs bind <slug> <repository>       # bind a code repository
+bun .agentic-toolkit/bin/task.mjs bind <slug> --branch <branch>  # single repository: bind the task branch
 ```
 
 | Skill | State it sets |
@@ -500,7 +480,7 @@ A new workspace from a missing folder, with a new Primary Repository and one
 reference repository:
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace \
   --mode workspace --primary-name product-a \
   --workspace-repo producer-x=https://git.example/producer-x.git#main:reference
 ```
@@ -525,7 +505,7 @@ the repository as path; setup never moves it.
   Being listed there authorizes cloning. Removing an entry leaves its clone in
   place.
 
-`node .agentic-toolkit/bin/workspace.mjs sync` clones missing repositories and
+`bun .agentic-toolkit/bin/workspace.mjs sync` clones missing repositories and
 fast-forwards existing ones; a clone with local changes, on another branch or
 diverged is left unchanged and reported. `status` shows path, branch, commit
 and ahead/behind for each clone.
@@ -534,7 +514,7 @@ To give the whole team the same commits, lock the workspace and commit the
 lock file:
 
 ```text
-node .agentic-toolkit/bin/workspace.mjs sync --lock
+bun .agentic-toolkit/bin/workspace.mjs sync --lock
 git add .agentic-toolkit/workspace.lock.json && git commit -m "Lock workspace"
 ```
 
@@ -621,7 +601,7 @@ documentation`, lists the code repositories, then commits and pushes the
 result:
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace \
   --mode workspace --primary-repo https://git.example/team-docs.git \
   --primary-role documentation \
   --workspace-repo product-a=https://git.example/product-a.git:own
@@ -634,7 +614,7 @@ A second member joins through the Documentation Repo's URL alone, as
 described in [Joining a Workspace](#joining-a-workspace), without `--host`:
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace \
   --mode workspace --primary-repo https://git.example/team-docs.git
 ```
 
@@ -670,7 +650,7 @@ inside it.
 ```
 
 ```text
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/doc-repo --host claude-code \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/doc-repo --host claude-code \
   --mode workspace --workspace-root /path/to/doc-repo --primary-role documentation \
   --worktree-location workspace --non-interactive --authorize
 ```
@@ -785,7 +765,7 @@ file and each missing required file under "Settings need attention" and
 continue. They also warn when `managed.json` was written by a newer toolkit
 than the one running; rewriting the managed files with the older version
 then needs an explicit approval.
-`node .agentic-toolkit/bin/workspace.mjs status` prints the state of every
+`bun .agentic-toolkit/bin/workspace.mjs status` prints the state of every
 settings file and the toolkit version that wrote the managed files.
 
 ### Code Worktrees
@@ -795,8 +775,8 @@ worktree. Code changes happen in a worktree per code repository, created from
 the Documentation Repo's checkout for a task that has a `status.json`:
 
 ```text
-node .agentic-toolkit/bin/worktree.mjs order-export --repo product-a
-node .agentic-toolkit/bin/worktree.mjs order-export --repo service-b
+bun .agentic-toolkit/bin/worktree.mjs order-export --repo product-a
+bun .agentic-toolkit/bin/worktree.mjs order-export --repo service-b
 ```
 
 - `--repo <name>` names an `own` repository of `workspace.json`; without it,
@@ -829,7 +809,7 @@ repository.
 
 ### Task Sync Check
 
-Every task skill starts with `node .agentic-toolkit/bin/task.mjs check <slug>`.
+Every task skill starts with `bun .agentic-toolkit/bin/task.mjs check <slug>`.
 You can run it yourself at any time.
 
 | Finding | Level | Offered fix |
@@ -868,7 +848,7 @@ A Documentation Repo task runs in two kinds of sessions:
   Documentation Repo's checkout; `/create-plan` offers it after the plan:
 
 ```text
-node .agentic-toolkit/bin/task.mjs start order-export
+bun .agentic-toolkit/bin/task.mjs start order-export
 ```
 
 1. The command runs the [Task Sync Check](#task-sync-check). A hard mismatch
@@ -939,7 +919,7 @@ worktrees are attached:
   run: the append is proposed only when the repository first becomes the
   Documentation Repo, so a later rerun does not offer it again.
 
-To update, run setup with the new tarball and choose `update toolkit` (the
+To update, run setup again from the repository and choose `update toolkit` (the
 menu default), or pass flags. The preview shows the changed skills, obsolete
 files and the `managed.json` diff; one approval round applies all of them.
 
@@ -963,16 +943,16 @@ Examples:
 
 ```text
 # single repository in a new folder, including the first commit
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/project --host claude-code \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/project --host claude-code \
   --mode single --non-interactive --authorize --initial-commit
 
 # join a workspace through its Primary Repository
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace --host claude-code \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace --host claude-code \
   --mode workspace --primary-repo https://git.example/product-a.git \
   --non-interactive --authorize
 
 # remove a repository entry from an installation (the clone stays)
-npx --yes ./agentic-toolkit-<version>.tgz /path/to/workspace/repos/product-a \
+bunx github:jonaskuhlmann/agentic-toolkit /path/to/workspace/repos/product-a \
   --remove-workspace-repo producer-x --non-interactive --authorize
 ```
 
@@ -996,12 +976,12 @@ agentic-toolkit [target] [--operation setup|generate] [--host HOST]
                 [--approve-delete PATH=SHA256]... [--authorize] [--initial-commit]
                 [--non-interactive]
 
-node .agentic-toolkit/bin/worktree.mjs <slug> [--repo NAME] [--from <ref>] [--dry-run] [--no-sync] | --list-stale
-node .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
-node .agentic-toolkit/bin/task.mjs status <slug> [--init] [--state STATE] [--responsible NAME] [--assignees A,B]
-node .agentic-toolkit/bin/task.mjs bind <slug> <repository> [--branch BRANCH] [--rebind]
-node .agentic-toolkit/bin/task.mjs check <slug> [--fix]
-node .agentic-toolkit/bin/task.mjs start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/worktree.mjs <slug> [--repo NAME] [--from <ref>] [--dry-run] [--no-sync] | --list-stale
+bun .agentic-toolkit/bin/workspace.mjs sync [--lock | --locked] | lock <task-dir> | status
+bun .agentic-toolkit/bin/task.mjs status <slug> [--init] [--state STATE] [--responsible NAME] [--assignees A,B]
+bun .agentic-toolkit/bin/task.mjs bind <slug> <repository> [--branch BRANCH] [--rebind]
+bun .agentic-toolkit/bin/task.mjs check <slug> [--fix]
+bun .agentic-toolkit/bin/task.mjs start <slug> [--phase N] [--print]
 ```
 
 | Flag | Effect |
@@ -1022,7 +1002,7 @@ setup asks for it. `--operation generate --output-dir PATH` writes the skills
 and roles as plain files into a directory outside the target and the package,
 without managing them in the target. `--include-optional setup-worktree` is
 accepted for compatibility; the worktree skill is part of the default. All
-1.0.0 flags are still accepted.
+1.5.0 flags are still accepted.
 
 ## Hosts and Limits
 
@@ -1054,6 +1034,16 @@ pseudo-terminal smoke test through util-linux `script`. Its look in other
 terminals, Windows consoles and macOS is untested.
 
 ## Release Notes
+
+### Unreleased (2.0.0)
+
+Breaking changes:
+
+- **Bun instead of Node.js.** The installer and the installed scripts run with
+  Bun 1.3.3 or newer. Skills and messages call them with `bun`, and setup
+  starts with `bunx` instead of `npx`.
+- **No tarball.** The package is installed only from its GitHub repository;
+  the packaging script, the tarball and its checksum are gone.
 
 ### 1.5.0
 
@@ -1134,20 +1124,17 @@ New:
 From the root of the source repository:
 
 ```text
-npm test
-npm run release:pack -- --pack-destination /path/outside/the/repository
+bun test --timeout 60000
 ```
 
-`npm test` runs the `node:test` suites. `release:pack` builds
-`agentic-toolkit-<version>.tgz` and its `.sha256` (default destination: the
-repository root, where both are Git-ignored). It publishes and sends nothing;
-releasing to a customer is a separate, explicitly approved step. Checks and
-their limits are listed in `docs/verification.md`.
+It runs the `node:test` suites with Bun. Releasing to a customer is a separate,
+explicitly approved step. Checks and their limits are listed in
+`docs/verification.md`.
 
 To release for installs from GitHub, set `version` in `package.json`, commit,
 and push a matching tag (`git tag v<version> && git push origin v<version>`).
-`package.json` keeps `"private": true`, which stops an accidental
-`npm publish` but does not affect installs from Git or a tarball.
+`package.json` keeps `"private": true`, which stops an accidental publish to the
+npm registry but does not affect installs from Git.
 
 ## License
 
