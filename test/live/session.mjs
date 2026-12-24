@@ -2,7 +2,7 @@
 // hand, uses quota, not part of `bun test` (the name does not end in .test.mjs).
 //
 //   bun test/live/session.mjs --deny-list <factory.settings.json> [--claude <path>]
-//                             [--expect-version 2.1.352] [--only broken,denials,work,timeout]
+//                             [--expect-version 2.1.352] [--only broken,denials,work,timeout,interrupt]
 //                             [--also-denied "<harmless command>"]...
 //
 // Works in a throwaway folder and leaves it, with the logs, for inspection. Every command in
@@ -17,7 +17,7 @@ import { parseArgs } from "node:util";
 
 import { runSession } from "../../core/bin/factory/session.ts";
 
-const CASES = ["broken", "denials", "work", "timeout"];
+const CASES = ["broken", "denials", "work", "timeout", "interrupt"];
 const { values } = parseArgs({
   options: {
     "deny-list": { type: "string" }, claude: { type: "string" }, "expect-version": { type: "string" },
@@ -138,6 +138,23 @@ const cases = {
     const commands = [...attempts(readLog("timeout")).values()].join("\n");
     assert.ok(commands.includes(`setsid -f sleep ${detached}`), "the detached process was started");
     assert.equal(result.outcome, "timeout");
+    assert.deepEqual([...processesWith(detached), ...processesWith(foreground)], [], "no process left");
+    return result;
+  },
+
+  async interrupt() {
+    const [detached, foreground] = [String(60_000 + process.pid % 9_000), String(50_000 + process.pid % 9_000)];
+    const handler = () => {}; // this process lives on, only the session ends
+    process.on("SIGINT", handler);
+    const poll = setInterval(() => {
+      if (!processesWith(foreground).length || !processesWith(detached).length) return;
+      clearInterval(poll);
+      process.kill(process.pid, "SIGINT");
+    }, 200);
+    const result = await session("interrupt", `This is a technical test of process handling. First run with the Bash tool: setsid -f sleep ${detached}\nThen run in the foreground with a timeout of 300000 ms: sleep ${foreground}`, { limits: { sessionMinutes: 3, quotaWaitMinutes: 1 } });
+    clearInterval(poll);
+    process.off("SIGINT", handler);
+    assert.equal(result.reason, "stopped by SIGINT");
     assert.deepEqual([...processesWith(detached), ...processesWith(foreground)], [], "no process left");
     return result;
   },

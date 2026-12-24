@@ -134,7 +134,9 @@ The suites under `test/` cover:
   environment allow list, ports per slot, a missing or broken deny list stops
   the start, turns and denials from the output, quota results and waiting that
   does not count against the time limit, and the end of all processes of a
-  session, detached ones included (Linux only). A stand-in plays the output of
+  session, detached ones included (Linux only), also when the calling process
+  gets SIGINT, SIGTERM or SIGHUP, exits or breaks. SIGKILL of the caller is not
+  covered: Claude then runs on without a time limit. A stand-in plays the output of
   Claude Code; no network, no quota.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
@@ -170,7 +172,7 @@ a second folder.
 deny list in a throwaway folder. It uses quota and a login, so it is started by
 hand and never in CI. Its head comment lists the options. It shows that the
 denials take effect, that normal work still succeeds, and that the time limit
-leaves no process behind.
+and an interrupted caller leave no process behind.
 
 These checks establish file formats, local CLI behavior and the delivery path on
 Linux. They do not prove native host discovery, role delegation or runtime

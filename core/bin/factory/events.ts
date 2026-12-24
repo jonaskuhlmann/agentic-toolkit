@@ -19,11 +19,13 @@ export type SessionState = {
   resetsAt: Date | null;
   /** The last line of type result. */
   result: Json | null;
+  /** The main session went on after that line, for example because background work ended. */
+  wentOn: boolean;
 };
 
 export const newState = (): SessionState => ({
   sessionId: null, version: null, messages: new Set(), denials: new Map(), tools: new Map(),
-  limitRejected: false, resetsAt: null, result: null,
+  limitRejected: false, resetsAt: null, result: null, wentOn: false,
 });
 
 /** One line of output as an event; null for anything that is not a JSON object. */
@@ -51,7 +53,10 @@ function applyAssistant(state: SessionState, event: Json) {
   const message = isObject(event.message) ? event.message : {};
   const id = text(message.id);
   // <synthetic> is Claude Code's own text, for example the usage limit message.
-  if (id && !event.parent_tool_use_id && message.model !== "<synthetic>") state.messages.add(id);
+  if (id && !event.parent_tool_use_id && message.model !== "<synthetic>") {
+    state.messages.add(id);
+    state.wentOn = state.result !== null;
+  }
   for (const block of Array.isArray(message.content) ? message.content : []) {
     if (isObject(block) && block.type === "tool_use" && text(block.id)) state.tools.set(String(block.id), describeTool(block.name, block.input));
   }
@@ -59,6 +64,7 @@ function applyAssistant(state: SessionState, event: Json) {
 
 function applyResult(state: SessionState, event: Json) {
   state.result = event;
+  state.wentOn = false;
   for (const item of Array.isArray(event.permission_denials) ? event.permission_denials : []) {
     if (isObject(item)) state.denials.set(String(item.tool_use_id), describeTool(item.tool_name, item.tool_input));
   }
@@ -91,6 +97,10 @@ export function quotaPause(state: SessionState, event: Json): number | null {
   if (!state.limitRejected && !isObject(event.usage_limit)) return null;
   return typeof event.retry_delay_ms === "number" ? event.retry_delay_ms : null;
 }
+
+/** Did the last turn end by itself, without an error? Then an exit code says nothing about the work. */
+export const isComplete = ({ result, wentOn }: SessionState) =>
+  result !== null && result.is_error === false && result.terminal_reason === "completed" && !wentOn;
 
 /** Turns so far; the last line counts them itself. */
 export const turnCount = (state: SessionState) =>

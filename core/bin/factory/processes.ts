@@ -44,6 +44,16 @@ export function findProcesses(entry: string): number[] {
   }).map(Number);
 }
 
+/** End Claude and the rest at once, without waiting: for the exit event of the caller. */
+export function killAll(child: ChildProcess | undefined, entry: string) {
+  if (child && !gone(child)) signalPid(GROUP ? -child.pid! : child.pid!, "SIGKILL");
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const rest = findProcesses(entry);
+    if (!rest.length) return;
+    for (const pid of rest) signalPid(pid, "SIGKILL");
+  }
+}
+
 /** SIGTERM to Claude's process group, SIGKILL if it does not end. */
 export async function endClaude(child: ChildProcess, clock: Clock, grace = CLAUDE_GRACE_MS) {
   if (gone(child)) return;

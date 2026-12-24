@@ -13,9 +13,10 @@ import { errorMessage } from "../shared/errors.ts";
 import { SESSION_VARIABLE, checkRequest, sessionCommand, settingsPath } from "./command.ts";
 import type { Env, SessionCommand, SessionRequest } from "./command.ts";
 import { denyListProblem } from "./deny-list.ts";
-import { applyEvent, newState, parseEvent, quotaPause, turnCount } from "./events.ts";
+import { applyEvent, isComplete, newState, parseEvent, quotaPause, turnCount } from "./events.ts";
 import type { SessionState } from "./events.ts";
-import { GROUP, endClaude, endRest } from "./processes.ts";
+import { GROUP, endClaude, endRest, killAll } from "./processes.ts";
+import { enter, stoppedBy } from "./shutdown.ts";
 import { startTimeLimit, systemClock } from "./time-limit.ts";
 import type { Clock } from "./time-limit.ts";
 
@@ -83,8 +84,13 @@ function outcomeOf(state: SessionState, ending: Ending, expired: boolean, reques
   if (result.api_error_status === 429) {
     return { outcome: "quota", reason: firstLine(result.result) || "usage limit reached", resetsAt: state.resetsAt };
   }
-  if (result.is_error === true || ending.code !== 0) {
+  if (result.is_error === true) {
     return { outcome: "session_failed", reason: firstLine(result.result) || stderr || `claude ended with exit ${ending.code}` };
+  }
+  // Up to 2.1.353 claude -p can exit with 1 after a complete result.
+  if (ending.code !== 0 && !(ending.code === 1 && isComplete(state))) {
+    const how = ending.signal ? `signal ${ending.signal}` : `exit ${ending.code}`;
+    return { outcome: "session_failed", reason: `claude ended with ${how} after its result${stderr && `: ${stderr}`}` };
   }
   if (request.schema && result.structured_output == null) {
     return { outcome: "session_failed", reason: "claude gave no answer in the requested format" };
@@ -107,32 +113,51 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
   const logLine = (line: string) => writeSync(logFile, `${line}\n`);
   const note = (values: Record<string, unknown>) => logLine(JSON.stringify({ type: "factory", at: new Date().toISOString(), ...values }));
   const ghConfigDir = mkdtempSync(join(tmpdir(), "factory-gh-"));
+  const removeFolder = () => rmSync(ghConfigDir, { recursive: true, force: true });
+  let leave = () => {};
   try {
     const problem = denyListProblem(settingsPath(request));
     if (problem) {
       note({ event: "not_started", reason: problem });
       return finish({ outcome: "session_failed", reason: problem });
     }
+    const signal = stoppedBy();
+    if (signal) return finish({ outcome: "session_failed", reason: `stopped by ${signal}` });
     const sessionKey = randomUUID();
     const command = sessionCommand(request, { env, sessionKey, ghConfigDir, ...(claude && { claude }) });
     note({ event: "start", command: command.command, args: command.args, cwd: command.cwd, ports: command.env.FACTORY_PORTS });
-    const { ending, expired, time, stderr } = await runClaude(command, `${SESSION_VARIABLE}=${sessionKey}`);
-    const result = finish(outcomeOf(state, ending, expired, request, stderr), time);
+    const { ending, expired, stopped, time, stderr } = await runClaude(command, `${SESSION_VARIABLE}=${sessionKey}`);
+    const result = finish(stopped
+      ? { outcome: "session_failed", reason: `stopped by ${stopped}` }
+      : outcomeOf(state, ending, expired, request, stderr), time);
     note({ event: "end", ...result, exit: ending.code, signal: ending.signal, version: state.version });
     return result;
   } finally {
     closeSync(logFile);
-    rmSync(ghConfigDir, { recursive: true, force: true });
+    removeFolder();
+    leave();
   }
 
   async function runClaude({ command, args, cwd, env: childEnv }: SessionCommand, entry: string) {
-    let child: ChildProcess;
+    let child: ChildProcess | undefined;
+    let stopped: NodeJS.Signals | null = null;
+    leave = enter({
+      stop(signal) {
+        stopped = signal;
+        note({ event: "stopped", signal });
+        if (child) void endClaude(child, clock);
+      },
+      kill() {
+        killAll(child, entry);
+        removeFolder();
+      },
+    });
     try {
       child = spawn(command, args, { cwd, env: childEnv, detached: GROUP, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       // Bun and Node report a missing program or folder partly by throwing.
       const failure = error instanceof Error ? error : new Error(errorMessage(error));
-      return { ending: { code: null, signal: null, error: failure }, expired: false, time: { active: 0, waited: 0 }, stderr: "" };
+      return { ending: { code: null, signal: null, error: failure }, expired: false, stopped, time: { active: 0, waited: 0 }, stderr: "" };
     }
     let expired = false;
     let stderr = "";
@@ -166,6 +191,6 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     if (!ending.error) await Promise.race([closed, new Promise<void>((done) => { clock.after(OUTPUT_GRACE_MS, done); })]);
     child.stdout?.destroy();
     child.stderr?.destroy();
-    return { ending, expired, time, stderr };
+    return { ending, expired, stopped, time, stderr };
   }
 }
