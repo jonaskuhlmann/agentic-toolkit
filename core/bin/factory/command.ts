@@ -68,6 +68,8 @@ function sessionEnv({ slot, limits, claudeToken }: SessionRequest, { env, sessio
     PATH: [blockedDir, env.PATH].filter(Boolean).join(delimiter),
     PORT: String(port),
     FACTORY_PORTS: `${port}-${port + PORTS_PER_SLOT - 1}`,
+    // Before a name: in the Compose file; containers.ts removes what carries it.
+    COMPOSE_PROJECT_NAME: `factory-${sessionKey}`,
     CLAUDE_CODE_RETRY_WATCHDOG: "1",
     CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS: String(Math.round(limits.quotaWaitMinutes * 60_000)),
     // The gh login lies in a file and Git asks gh for it; an empty folder hides both.
