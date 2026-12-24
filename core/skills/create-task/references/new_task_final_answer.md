@@ -5,11 +5,10 @@ Artifact: [tasks/{task-slug}/{NN}-task.md](tasks/{task-slug}/{NN}-task.md)
 Branch status: [state whether a branch was created, reused, or unchanged; never
 claim a checkout that was not verified].
 
-Setup: [state the observed setup status or that completion could not be verified].
-Source limits: [identify unavailable or unread sources].
+Status: [state the observed result of the status setup].
 
-The original input and available source snapshots are preserved. Initial
-understanding and rationale are unconfirmed, not approved requirements.
+[Only if something is missing: name the comments, attachments or other ticket
+content that could not be read. Otherwise omit this line.]
 
 Suggested session title: `<task-slug>: capture` (manual suggestion).
 

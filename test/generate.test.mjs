@@ -102,8 +102,11 @@ const EXPECTED_DEVIATIONS = [
 // Skill rename (create-tdd to create-tech-design): the PRD final answers name the
 // next skill as /create-tech-design. describe-pr update from HumanLayer: the final
 // answer announces the CI watch (step 8) for a verified, authorized PR.
+// create-task copies the ticket unchanged: its template and final answer drop the
+// generated sections (initial understanding, rationale, open questions).
 const CHANGED_REFERENCES = [
   "create-task/references/task_template.md",
+  "create-task/references/new_task_final_answer.md",
   "create-plan/references/plan_template.md",
   "create-prd/references/prd_final_answer_resolved.md",
   "iterate-prd/references/prd_final_answer_resolved.md",

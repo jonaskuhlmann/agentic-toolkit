@@ -1,43 +1,34 @@
 ---
 task: "[verified task slug]"
 type: task
+title: "[ticket title, or short title of the input]"
 repo: "[verified repository]"
 branch: "[verified active branch]"
 sha: "[verified HEAD, or unavailable]"
 created: "[actual ISO 8601 timestamp with timezone]"
-references: []
+references:
+  - id: "[ticket ID, for example 32 or KEY-111]"
+    type: "[github-issue or jira-issue]"
+    url: "[ticket URL]"
+    retrieved: "[actual ISO 8601 timestamp with timezone]"
 ---
 
-# [Task Title]
+# [Ticket title, or short title of the input]
 
-## Original Input
+[The ticket's description, complete and unchanged, in its original language and
+with its own headings. Without a ticket: the input, complete and unchanged.]
 
-[Complete captured input, unchanged and in its original language.]
+## Additional Input
 
-## Source Material
+[Only when the user wrote more than the ticket reference: that text, unchanged.
+Otherwise omit this section.]
 
-[For each source, record its identifier, URL or local path, origin, actual
-retrieval or capture time, and the complete relevant content. Attribute comments
-when known. Identify user-supplied snapshots and unread attachments or links. If
-there is no source material beyond the original input, state that.]
+## Comments
 
-## Initial Understanding
+[Only when the ticket has comments: each one complete and unchanged, with author
+and date. Otherwise omit this section.]
 
-Unconfirmed interpretation, not approved requirements.
+## Attachments
 
-[Apparent problem, desired outcome, and scope, with source references.]
-
-## Rationale
-
-[Separate explicitly stated reasons from labeled hypotheses and cite sources. If
-the motivation is unknown, say so rather than inventing a justification.]
-
-## Open Questions
-
-[Unresolved questions, assumptions, and source conflicts; or explicitly none
-identified during initial capture. This does not prove complete requirements.]
-
-## References
-
-[List each source with a stable identifier, type, URL or relative local path,
-and relevance. Distinguish read sources from reference-only material.]
+[Only when the ticket has attachments: name and link of each. Otherwise omit this
+section.]
