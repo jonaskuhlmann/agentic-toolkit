@@ -77,6 +77,6 @@ export function runUse(
   const title = titleOf(subject, chosen);
   out(linked
     ? `Linked session ${session} to ${title}. The session name follows with the next message.\n`
-    : `Session ${session} already works on ${title}; nothing to change.\n`);
+    : `Session ${session} is linked to ${title}.\n`);
   return 0;
 }

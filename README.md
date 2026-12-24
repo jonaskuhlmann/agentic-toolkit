@@ -543,6 +543,7 @@ bun .agentic-toolkit/bin/task.ts list
 Waiting for you
   37-mcp-projekte                       plan          Approve the plan, then task.ts start
   47-sessions-zuordnen-tasks-auflisten  design        Clear the questions, then /create-structure-outline
+    Session "47-sessions-zuordnen-tasks-auflisten: design" (idle)
 
 Running
   deadman-haakon                        implementing  Session "deadman-haakon: implement p2"  [PR #45 merged]

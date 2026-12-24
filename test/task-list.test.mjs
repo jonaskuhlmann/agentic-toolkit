@@ -120,6 +120,9 @@ describe("groups", () => {
     assert.deepEqual(group(text, "Running"), ["37-mcp-projekte"]);
     assert.ok(group(text, "Waiting for you").includes("50-aktiv"));
     assert.ok(group(text, "Waiting for you").includes(FEATURE));
+    assert.match(text, /50-aktiv .*\n {4}Session "a" \(waiting\)/, "a waiting session stands below its task");
+    assert.match(text, new RegExp(`${FEATURE} .*\\n {4}Session "b" \\(idle\\)`));
+    assert.doesNotMatch(text, /Sessions without a task/);
   });
 
   test("the next action follows the step", () => {

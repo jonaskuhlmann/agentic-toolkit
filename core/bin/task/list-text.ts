@@ -11,16 +11,18 @@ function pullText(pull: PullInfo, prefix: boolean) {
   return `${label}PR #${pull.number} ${pull.state}`;
 }
 
-function taskLine(row: TaskRow, width: number) {
+/** The line of a task, then one line for each linked session the first line does not name. */
+function taskLines(row: TaskRow, width: number) {
   const state = row.state ?? "unreadable";
-  const busy = row.sessions.find((session) => session.status === "busy");
+  const busy = row.problem || row.group !== "running" ? undefined : row.sessions.find((session) => session.status === "busy");
   const detail = row.problem
     ? `Problem: ${row.problem}`
-    : row.group === "running" && busy
+    : busy
       ? `Session "${busy.name}"`
       : row.next;
   const pulls = row.pulls.map((pull) => pullText(pull, row.pulls.length > 1)).join(", ");
-  return `  ${row.slug.padEnd(width)}  ${state.padEnd(12)}  ${detail}${pulls ? `${detail ? "  " : ""}[${pulls}]` : ""}`.trimEnd();
+  const line = `  ${row.slug.padEnd(width)}  ${state.padEnd(12)}  ${detail}${pulls ? `${detail ? "  " : ""}[${pulls}]` : ""}`.trimEnd();
+  return [line, ...row.sessions.filter((session) => session !== busy).map((session) => `    Session "${session.name}" (${session.status})`)];
 }
 
 /** The overview as text: groups in order, empty groups left out. */
@@ -30,7 +32,7 @@ export function listText(overview: TaskOverview): string {
   const group = (title: string, name: TaskRow["group"]) => {
     const rows = overview.tasks.filter((row) => row.group === name).sort((a, b) => a.slug.localeCompare(b.slug));
     if (!rows.length) return;
-    lines.push(title, ...rows.map((row) => taskLine(row, width)), "");
+    lines.push(title, ...rows.flatMap((row) => taskLines(row, width)), "");
   };
   group("Waiting for you", "waiting");
   group("Running", "running");

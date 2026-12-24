@@ -324,7 +324,7 @@ describe("use", () => {
     assert.deepEqual({ ...entries()[0], at: "x" }, { at: "x", session: SESSION, kind: "task", slug: "47-sessions-zuordnen-tasks-auflisten", step: "design" });
     const result = use(["47"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already works on/);
+    assert.match(result.stdout, /is linked to/);
     assert.equal(entries().length, 1);
   });
 
