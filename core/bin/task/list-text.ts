@@ -1,0 +1,43 @@
+// The text of `task.ts list`, from the data of collectTasks.
+import type { SessionInfo, TaskOverview, TaskRow } from "./list.ts";
+
+const sessionLine = (session: SessionInfo) => `${session.name} (${session.status})`;
+
+function taskLine(row: TaskRow, width: number) {
+  const state = row.state ?? "unreadable";
+  const busy = row.sessions.find((session) => session.status === "busy");
+  const detail = row.problem
+    ? `Problem: ${row.problem}`
+    : row.group === "running" && busy
+      ? `Session "${busy.name}"`
+      : row.next;
+  return `  ${row.slug.padEnd(width)}  ${state.padEnd(12)}  ${detail}`.trimEnd();
+}
+
+/** The overview as text: groups in order, empty groups left out. */
+export function listText(overview: TaskOverview): string {
+  const lines: string[] = [];
+  const width = Math.max(0, ...overview.tasks.map((row) => row.slug.length), ...overview.projects.map((project) => project.slug.length));
+  const group = (title: string, name: TaskRow["group"]) => {
+    const rows = overview.tasks.filter((row) => row.group === name).sort((a, b) => a.slug.localeCompare(b.slug));
+    if (!rows.length) return;
+    lines.push(title, ...rows.map((row) => taskLine(row, width)), "");
+  };
+  group("Waiting for you", "waiting");
+  group("Running", "running");
+  group("Paused", "paused");
+  if (overview.projects.length) {
+    lines.push("Projects", ...overview.projects.map((project) => `  ${project.slug.padEnd(width)}  ${project.sessions.map(sessionLine).join(", ")}`.trimEnd()), "");
+  }
+  if (overview.unassigned.length) {
+    lines.push("Sessions without a task", ...overview.unassigned.map((session) => `  ${sessionLine(session)}`), "");
+  }
+  if (!overview.tasks.length) lines.push("No open tasks.", "");
+  if (!overview.sessionsKnown) lines.push("Sessions unknown: `claude agents --json` gave no answer.");
+  if (overview.hookInstalled === false) {
+    lines.push("Session hook not found in .claude/settings.json: sessions are not named or linked to tasks.",
+      "See README, section \"Session Names and Task Links\".");
+  }
+  while (lines.at(-1) === "") lines.pop();
+  return `${lines.join("\n")}\n`;
+}

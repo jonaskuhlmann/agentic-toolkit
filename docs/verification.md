@@ -152,6 +152,15 @@ The suites under `test/` cover:
   entry for both events, subagent calls ignored; a typed `/use-task 47` and the
   following `task.ts use` writing once; `use --step --session`; `use` without a
   session id, with an ambiguous number or an unknown slug ending with exit 2.
+- `task-list.test.mjs`: the installed `task.ts list` as a process with a stand-in
+  for `claude agents --json` on the PATH (no real claude). The three groups with
+  `done` and `cancelled` left out, `busy` as running and `waiting` or `idle` as
+  waiting for you, the next action per step, a session counted only for the task
+  of its last entry, sessions without a task and of other folders, a project
+  group, garbage in the output, a failing, missing, non-JSON or timed-out
+  `claude` ("Sessions unknown", tasks still listed), the missing-hook note and
+  its absence for other hosts, a broken `status.json`, arguments rejected, and
+  the workspace byte for byte the same after the call.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh

@@ -529,6 +529,62 @@ project:
 The hook uses `CLAUDE_PROJECT_DIR` to find the main checkout, so a `cd` into
 another repository does not misplace the file. Copilot and Codex have no hook.
 
+## Open Tasks and Sessions
+
+`task.ts list` shows every open task, what comes next and which sessions work
+on it. It reads only and writes nothing, so it is safe in any folder of the
+project:
+
+```text
+bun .agentic-toolkit/bin/task.ts list
+```
+
+```text
+Waiting for you
+  37-mcp-projekte                       plan          Approve the plan, then task.ts start
+  47-sessions-zuordnen-tasks-auflisten  design        Clear the questions, then /create-structure-outline
+
+Running
+  deadman-haakon                        implementing  Session "deadman-haakon: implement p2"
+
+Paused
+  40-beispiel                           blocked
+
+Sessions without a task
+  werkbank-3b (idle)
+```
+
+`done` and `cancelled` tasks are not listed. The group follows from the state
+and the sessions linked to the task:
+
+| Group | Condition |
+| --- | --- |
+| Paused | the state is `blocked` |
+| Running | at least one linked session is `busy` |
+| Waiting for you | every other open task, with the next action for its step |
+
+The next action by step: `captured` `/create-research`, `research`
+`/create-design-discussion`, `design` clear the questions and run
+`/create-structure-outline`, `outline` `/create-plan`, `plan` approve the plan
+and run `task.ts start`, `implementing` continue with `task.ts start`,
+`acceptance` accept it and set the state to `done`.
+
+Sessions come from `claude agents --json`, so only Claude Code sessions that run
+now appear, and only those whose folder lies in the project. A session counts
+for the task of its last entry in `.agentic-toolkit/sessions.jsonl`
+(see [Session Names and Task Links](#session-names-and-task-links)). A session
+linked to a project has its own group, **Projects**. A running session with no
+link, or linked to a task that is closed, is listed under **Sessions without a
+task**.
+
+- If `claude` is missing, fails or does not answer within ten seconds, the tasks
+  are still listed, followed by "Sessions unknown".
+- A task whose `status.json` cannot be read is listed with the error; the list
+  does not stop.
+- If the host is Claude Code and `.claude/settings.json` (or
+  `settings.local.json`) holds no `task.ts hook` entry, the list says so and
+  points to this README. It never changes the file.
+
 ## BA Test Flow
 
 Business analysts (BAs) plan acceptance tests inside the task. In the analysis
@@ -1100,6 +1156,7 @@ bun .agentic-toolkit/bin/task.ts status <slug> [--init] [--state STATE] [--respo
 bun .agentic-toolkit/bin/task.ts bind <slug> <repository> [--branch BRANCH] [--rebind]
 bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 bun .agentic-toolkit/bin/task.ts start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/task.ts list
 ```
 
 | Flag | Effect |
@@ -1155,6 +1212,11 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
+- **`task.ts list` shows open tasks and sessions.** It groups the open tasks as
+  "Waiting for you", "Running" and "Paused", names the next action per step and
+  lists the running Claude Code sessions of the project, also those without a
+  task. It reads only and writes nothing. See
+  [Open Tasks and Sessions](#open-tasks-and-sessions).
 - **Sessions are named and linked to their task.** `task.ts hook` is a Claude
   Code hook for `UserPromptSubmit`: a typed skill call of the task flow sets the
   session name `<task-slug>: <work-step>` and records the task in the local
