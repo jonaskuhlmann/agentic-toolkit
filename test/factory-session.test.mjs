@@ -1,7 +1,7 @@
 // runSession against a stand-in for claude: no network, no quota, no real Claude.
 import assert from "node:assert/strict";
 import { spawn as nodeSpawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -205,6 +205,47 @@ describe("processes", () => {
     assert.deepEqual(await endRest("FACTORY_SESSION=own-test", systemClock, 200), []);
     assert.equal(alive(other.pid), true);
     other.kill("SIGKILL");
+  });
+});
+
+describe("containers", () => {
+  /** A docker that notes its calls and knows one container, network and volume. */
+  function fakeDocker(body = "") {
+    const folder = mkdtempSync(join(root, "docker-"));
+    const calls = join(folder, "calls.txt");
+    const program = join(folder, "docker");
+    writeFileSync(program, `#!/bin/sh\necho "$DOCKER_HOST$FACTORY_SESSION$*" >> "${calls}"\n${body}\ncase "$*" in *--filter*) echo "id-$1";; esac\n`);
+    chmodSync(program, 0o755);
+    return { env: { PATH: `${folder}:${process.env.PATH}`, DOCKER_HOST: "tcp://elsewhere" }, calls: () => readFileSync(calls, "utf8").trim().split("\n") };
+  }
+  const logOf = (outcome) => readFileSync(outcome.log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+
+  test("only what carries the project of this session is removed, on the session's Docker", needsProc, async () => {
+    const docker = fakeDocker();
+    const started = [];
+    const outcome = await runSession(request(), { env: docker.env, spawn: fake(lines(result()), started) });
+    assert.equal(outcome.outcome, "finished");
+    const project = started[0].options.env.COMPOSE_PROJECT_NAME;
+    assert.match(project, /^factory-[0-9a-f-]{36}$/);
+    const label = `--filter label=com.docker.compose.project=${project}`;
+    assert.deepEqual(docker.calls(), [
+      `ps -aq ${label}`, "rm -f -v id-ps", `network ls -q ${label}`, "network rm id-network", `volume ls -q ${label}`, "volume rm id-volume",
+    ]);
+    await runSession(request(), { env: docker.env, spawn: fake(lines(result()), started) });
+    assert.notEqual(started[1].options.env.COMPOSE_PROJECT_NAME, project, "every session has its own");
+  });
+
+  test("a failing Docker is noted and does not change the outcome", needsProc, async () => {
+    const outcome = await runSession(request(), { env: fakeDocker("echo no daemon >&2; exit 1").env, spawn: fake(lines(result())) });
+    assert.equal(outcome.outcome, "finished");
+    assert.equal(logOf(outcome).find(({ event }) => event === "containers_left").reason, "no daemon");
+  });
+
+  test("the time limit removes them too", needsProc, async () => {
+    const docker = fakeDocker();
+    const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, quotaWaitMinutes: 300 } }), { env: docker.env, spawn: fake([{ sleep: 60_000 }]) });
+    assert.equal(outcome.outcome, "timeout");
+    assert.ok(docker.calls().includes("rm -f -v id-ps"));
   });
 });
 

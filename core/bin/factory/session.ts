@@ -13,6 +13,7 @@ import { errorMessage } from "../shared/errors.ts";
 import { writeBlockedPrograms } from "./blocked-programs.ts";
 import { SESSION_VARIABLE, checkRequest, sessionCommand, settingsPath } from "./command.ts";
 import type { Env, SessionCommand, SessionRequest } from "./command.ts";
+import { removeContainers, removeContainersNow } from "./containers.ts";
 import { denyListProblem } from "./deny-list.ts";
 import { applyEvent, isComplete, newState, parseEvent, quotaPause, turnCount } from "./events.ts";
 import type { SessionState } from "./events.ts";
@@ -154,6 +155,7 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
       },
       kill() {
         killAll(child, entry);
+        if (child) removeContainersNow(childEnv);
         removeFolder();
       },
     });
@@ -192,6 +194,8 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     const time = limit.stop();
     const left = await endRest(entry, clock);
     if (left.length) note({ event: "processes_left", pids: left });
+    const problem = ending.error ? null : await removeContainers(childEnv);
+    if (problem) note({ event: "containers_left", project: childEnv.COMPOSE_PROJECT_NAME, reason: problem });
     // Read what is still in the pipe, but do not wait for a process that holds it open.
     if (!ending.error) await Promise.race([closed, new Promise<void>((done) => { clock.after(OUTPUT_GRACE_MS, done); })]);
     child.stdout?.destroy();
