@@ -38,6 +38,7 @@ describe("command", () => {
     };
     assert.deepEqual(sessionCommand(request({ slot: 3 }), { ...context, env }).env, {
       HOME: "/home/x", PATH: ["/blocked", "/bin"].join(delimiter), LC_ALL: "C.UTF-8", PORT: "42300", FACTORY_PORTS: "42300-42399",
+      COMPOSE_PROJECT_NAME: "factory-key",
       CLAUDE_CODE_RETRY_WATCHDOG: "1", CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS: "18000000",
       GH_CONFIG_DIR: "/empty", GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: "false", FACTORY_SESSION: "key",
     });

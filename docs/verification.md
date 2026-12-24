@@ -135,7 +135,8 @@ The suites under `test/` cover:
   the start, turns and denials from the output, quota results and waiting that
   does not count against the time limit, and the end of all processes of a
   session, detached ones included (Linux only), also when the calling process
-  gets SIGINT, SIGTERM or SIGHUP, exits or breaks. SIGKILL of the caller is not
+  gets SIGINT, SIGTERM or SIGHUP, exits or breaks, and the removal of the
+  Docker Compose project of a session, played with a stand-in for docker. SIGKILL of the caller is not
   covered: Claude then runs on without a time limit. A stand-in plays the output of
   Claude Code; no network, no quota.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
