@@ -59,6 +59,7 @@ describe("command", () => {
 describe("deny list", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-parts-"));
   after(() => rmSync(root, { recursive: true, force: true }));
+  const withAutoMode = (autoMode) => JSON.stringify({ permissions: { deny: ["Bash(gh *)"] }, autoMode });
   const cases = [
     ["missing", null, /cannot be read/],
     ["no JSON", '{ "permissions": ', /cannot be read/],
@@ -67,6 +68,13 @@ describe("deny list", () => {
     ["deny is no list", '{"permissions":{"deny":"Bash(gh *)"}}', /non-empty list/],
     ["empty list", '{"permissions":{"deny":[]}}', /non-empty list/],
     ["a rule is no text", '{"permissions":{"deny":["Bash(gh *)",1]}}', /non-empty list/],
+    ["a rule Claude Code would skip", '{"permissions":{"deny":["Bash(gh *)","Bash(ssh *"]}}', /malformed rule: Bash\(ssh \*/],
+    ["text after a rule", '{"permissions":{"deny":["Bash(gh *) x"]}}', /malformed rule/],
+    ["autoMode is a list", withAutoMode([]), /autoMode must be an object/],
+    ["hard_deny is a text", withAutoMode({ hard_deny: "x" }), /autoMode\.hard_deny must be a list of texts/],
+    ["hard_deny holds a number", withAutoMode({ hard_deny: ["$defaults", 5] }), /autoMode\.hard_deny must be a list of texts/],
+    ["a broken neighbour drops hard_deny too", withAutoMode({ soft_deny: "x", hard_deny: ["$defaults", "y"] }), /autoMode\.soft_deny/],
+    ["hard_deny without the built-in rules", withAutoMode({ hard_deny: ["x"] }), /autoMode\.hard_deny needs "\$defaults"/],
     ["no Bash rule", '{"permissions":{"deny":["Read(.env)"]}}', /no rule for Bash/],
   ];
   for (const [name, content, reason] of cases) {
@@ -81,8 +89,10 @@ describe("deny list", () => {
 
   test("a usable list has no problem", () => {
     const path = join(root, "good.json");
-    writeFileSync(path, '{"permissions":{"deny":["Bash(gh *)"]}}');
-    assert.equal(denyListProblem(path), null);
+    for (const content of ['{"permissions":{"deny":["Bash(gh *)"]}}', '{"permissions":{"deny":["Bash","mcp__a__b"]}}', withAutoMode({ hard_deny: ["$defaults", "x"] })]) {
+      writeFileSync(path, content);
+      assert.equal(denyListProblem(path), null, content);
+    }
   });
 });
 
