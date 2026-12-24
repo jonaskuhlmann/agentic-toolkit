@@ -1,7 +1,15 @@
 // The text of `task.ts list`, from the data of collectTasks.
+import type { PullInfo } from "./pull-requests.ts";
 import type { SessionInfo, TaskOverview, TaskRow } from "./list.ts";
 
 const sessionLine = (session: SessionInfo) => `${session.name} (${session.status})`;
+
+function pullText(pull: PullInfo, prefix: boolean) {
+  const label = prefix ? `${pull.repository}: ` : "";
+  if (pull.state === "none") return `${label}no PR`;
+  if (pull.state === "unknown") return `${label}PR unknown`;
+  return `${label}PR #${pull.number} ${pull.state}`;
+}
 
 function taskLine(row: TaskRow, width: number) {
   const state = row.state ?? "unreadable";
@@ -11,7 +19,8 @@ function taskLine(row: TaskRow, width: number) {
     : row.group === "running" && busy
       ? `Session "${busy.name}"`
       : row.next;
-  return `  ${row.slug.padEnd(width)}  ${state.padEnd(12)}  ${detail}`.trimEnd();
+  const pulls = row.pulls.map((pull) => pullText(pull, row.pulls.length > 1)).join(", ");
+  return `  ${row.slug.padEnd(width)}  ${state.padEnd(12)}  ${detail}${pulls ? `${detail ? "  " : ""}[${pulls}]` : ""}`.trimEnd();
 }
 
 /** The overview as text: groups in order, empty groups left out. */

@@ -82,6 +82,10 @@ The suites under `test/` cover:
   lock unchanged (exit 1), reports a locked commit missing from `origin` and a
   branch mismatch, syncs repositories missing from the lock, ignores unlisted
   lock entries, stops without a valid lock, and `status` lists the lock file.
+  The optional `account` per repository: validation of the login, a
+  `workspace.json` without it keeping its bytes, merge, replace and role change
+  keeping it, and a hand-added `account` surviving the next setup without a
+  conflict.
 - `target-state.test.mjs`: classification of the setup path (missing, empty
   folder, folder with files, inside a repository, installation from the
   Primary Repository, a subfolder or a Workspace Root with one or several
@@ -160,7 +164,14 @@ The suites under `test/` cover:
   group, garbage in the output, a failing, missing, non-JSON or timed-out
   `claude` ("Sessions unknown", tasks still listed), the missing-hook note and
   its absence for other hosts, a broken `status.json`, arguments rejected, and
-  the workspace byte for byte the same after the call.
+  the workspace byte for byte the same after the call. Pull requests with a
+  complete stand-in for `gh` (no network, no real `gh`, no token): merged, open,
+  draft, closed and no PR, the exact `gh pr list` arguments, the token of the
+  repository's account in `GH_TOKEN` and no `gh auth switch`, one token fetch per
+  account and call, no `GH_TOKEN` and no token fetch without an account, an
+  account that is not logged in, a failing or timed-out `gh` ("PR unknown", the
+  list complete), repositories outside `github.com` and a repository missing
+  from `workspace.json`, done tasks not asked, and no token in any output.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh

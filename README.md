@@ -545,7 +545,7 @@ Waiting for you
   47-sessions-zuordnen-tasks-auflisten  design        Clear the questions, then /create-structure-outline
 
 Running
-  deadman-haakon                        implementing  Session "deadman-haakon: implement p2"
+  deadman-haakon                        implementing  Session "deadman-haakon: implement p2"  [PR #45 merged]
 
 Paused
   40-beispiel                           blocked
@@ -577,6 +577,15 @@ linked to a project has its own group, **Projects**. A running session with no
 link, or linked to a task that is closed, is listed under **Sessions without a
 task**.
 
+- **Pull requests.** A task bound to repositories and a branch
+  (`task.ts bind`) shows the pull request of that branch at the end of its line:
+  `[PR #45 merged]`, `[PR #7 open]`, `[PR #8 draft]`, `[PR #9 closed]` or
+  `[no PR]`. With several bound repositories each entry names its repository.
+  The list asks `gh pr list` once per repository on `github.com`, for open tasks
+  only. If `gh` is missing, not logged in, fails or does not answer within ten
+  seconds, the entry reads `[PR unknown]` and the list stays complete. The
+  repositories of a workspace may belong to different GitHub accounts: name the
+  account in `workspace.json` (see [Repository account](#repository-account)).
 - If `claude` is missing, fails or does not answer within ten seconds, the tasks
   are still listed, followed by "Sessions unknown".
 - A task whose `status.json` cannot be read is listed with the error; the list
@@ -856,6 +865,27 @@ bunx github:jonaskuhlmann/agentic-toolkit /path/to/doc-repo --host claude-code \
   Set it with `--workspace-index-file NAME`. Without the field the file is
   `INDEX.md` and `workspace.json` keeps its bytes. The orientation file keeps
   its separate-layout paths (see above); adjust the map name there by hand.
+
+### Repository account
+
+A workspace may hold repositories of several GitHub accounts. Each entry of
+`workspace.json` takes an optional `"account"`, the GitHub login that owns the
+repository (letters, digits, `-` and `_`, at most 39 characters, not starting
+with `-` or `_`):
+
+```json
+{ "name": "app", "url": "https://github.com/alice/app.git", "branch": "main", "role": "own", "account": "alice" }
+```
+
+`task.ts list` uses it for the pull request of a task: it fetches the token with
+`gh auth token --user <account>` and gives it, as `GH_TOKEN`, to the one
+`gh pr list` call only. If that account is not logged in, the pull request is
+unknown; no other account's token is tried, the active account is never
+switched, and the token is never printed or stored. Without `account`, `gh`
+runs as it is configured. Add the field by hand; it is optional, a
+`workspace.json` without it keeps its bytes, and `--workspace-repo`, a role
+change or a repeated name keep an existing `account`. The next setup run records
+the edited file like any hand edit of a managed file.
 
 ### Converting an Installation
 
@@ -1211,6 +1241,16 @@ terminals, Windows consoles and macOS is untested.
 ## Release Notes
 
 ### Unreleased
+
+- **`task.ts list` shows the pull request of a task's branch.** A task bound to
+  repositories and a branch gets `[PR #45 merged]`, `[PR #7 open]`, `[PR #8
+  draft]`, `[PR #9 closed]`, `[no PR]` or `[PR unknown]` at the end of its line,
+  from `gh pr list` on `github.com` repositories.
+- **New optional `account` field per repository in `workspace.json`.** The
+  GitHub login that owns the repository; the list fetches that account's token
+  with `gh auth token --user` for the one `gh pr list` call and never switches
+  the active account. An existing `workspace.json` without it keeps its bytes.
+  See [Repository account](#repository-account).
 
 - **`task.ts list` shows open tasks and sessions.** It groups the open tasks as
   "Waiting for you", "Running" and "Paused", names the next action per step and

@@ -6,7 +6,8 @@ import { WorkspaceError } from "./errors.ts";
 export const ROLES = ["documentation", "own", "reference"] as const;
 
 export type Role = (typeof ROLES)[number];
-export type RepositoryEntry = { name: string; url: string; branch: string; role: Role };
+/** `account` is the GitHub login the repository belongs to; task.ts list uses its token for pull requests. */
+export type RepositoryEntry = { name: string; url: string; branch: string; role: Role; account?: string };
 export type WorkspaceConfig = { index_file?: string; repositories: RepositoryEntry[] };
 
 export function isRole(value: unknown): value is Role {
@@ -47,6 +48,11 @@ export function validBranch(value: unknown): value is string {
   );
 }
 
+/** A GitHub login: letters, digits, '-' and '_', up to 39 characters, not starting with '-' or '_'. */
+export function validAccount(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/.test(value);
+}
+
 export function validName(value: unknown): value is string {
   return typeof value === "string" && value.length <= 100 && NAME.test(value) && value !== "." && value !== "..";
 }
@@ -85,8 +91,12 @@ export function validateWorkspace(value: unknown): WorkspaceConfig {
   let documentation: string | null = null;
   const repositories = value.repositories.map((entry: unknown, index: number): RepositoryEntry => {
     const label = `workspace repository ${index + 1}`;
-    if (!isObject(entry) || Object.keys(entry).sort().join(",") !== "branch,name,role,url") {
-      throw new WorkspaceError(`${label} requires exactly the fields name, url, branch and role`);
+    const entryKeys = isObject(entry) ? Object.keys(entry).sort().join(",") : "";
+    if (!isObject(entry) || (entryKeys !== "branch,name,role,url" && entryKeys !== "account,branch,name,role,url")) {
+      throw new WorkspaceError(`${label} requires exactly the fields name, url, branch and role, and allows the optional field account`);
+    }
+    if ("account" in entry && !validAccount(entry.account)) {
+      throw new WorkspaceError(`${label}: account must be a GitHub login of letters, digits, '-' or '_' (not ${JSON.stringify(entry.account)})`);
     }
     if (!validName(entry.name)) {
       throw new WorkspaceError(`${label}: name must use letters, digits, '.', '_' or '-' and start with a letter or digit`);
@@ -102,7 +112,8 @@ export function validateWorkspace(value: unknown): WorkspaceConfig {
       if (documentation) throw new WorkspaceError(`at most one documentation repository may be listed (${documentation}, ${entry.name})`);
       documentation = entry.name;
     }
-    return { name: entry.name, url: entry.url, branch: entry.branch, role: entry.role };
+    const checked: RepositoryEntry = { name: entry.name, url: entry.url, branch: entry.branch, role: entry.role };
+    return validAccount(entry.account) ? { ...checked, account: entry.account } : checked;
   });
   return validIndexFile(value.index_file) ? { index_file: value.index_file, repositories } : { repositories };
 }

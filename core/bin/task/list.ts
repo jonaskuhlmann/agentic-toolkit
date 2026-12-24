@@ -7,9 +7,12 @@ import { join } from "node:path";
 import { isObject, realOrSelf, within } from "../shared/files.ts";
 import { lastEntry, readEntries } from "./session-map.ts";
 import { openTasks } from "./session-task.ts";
+import { pullRequest, tokenSource } from "./pull-requests.ts";
+import type { PullInfo } from "./pull-requests.ts";
 import { teamHost } from "./start.ts";
 import { readStatus } from "./status.ts";
-import type { TaskState } from "./status.ts";
+import type { Binding, TaskState } from "./status.ts";
+import type { RepositoryEntry } from "../workspace/config.ts";
 
 export type SessionInfo = { id: string; name: string; status: "busy" | "waiting" | "idle" };
 
@@ -20,6 +23,8 @@ export type TaskRow = {
   group: "waiting" | "running" | "paused";
   next: string;
   sessions: SessionInfo[];
+  /** Pull requests of the bound repositories on the task branch; empty without a binding. */
+  pulls: PullInfo[];
   problem?: string;
 };
 
@@ -93,14 +98,39 @@ function hostIsClaude(root: string) {
 }
 
 /** Read the state of a task; a broken status.json becomes a problem instead of an error. */
-function taskState(root: string, slug: string): { state: TaskState | null; problem?: string } {
+function taskState(root: string, slug: string): { state: TaskState | null; binding?: Binding; problem?: string } {
   try {
     const read = readStatus(join(root, "tasks", slug));
-    if (read.source === "file") return { state: read.status.state };
+    if (read.source === "file") return { state: read.status.state, binding: read.status.binding };
     if (read.source === "legacy") return { state: read.state };
     return { state: null, problem: "no status.json; create it with task.ts status <slug> --init" };
   } catch (error) {
     return { state: null, problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * The repositories listed in workspace.json, or null when it is missing or unreadable. Read
+ * leniently on purpose: the installed task script has no workspace script to validate with,
+ * and one odd entry must not hide the pull requests of the others.
+ */
+function listedRepositories(root: string): RepositoryEntry[] | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(root, ".agentic-toolkit", "workspace.json"), "utf8"));
+    if (!isObject(parsed) || !Array.isArray(parsed.repositories)) return null;
+    const entries: RepositoryEntry[] = [];
+    for (const item of parsed.repositories as unknown[]) {
+      if (!isObject(item) || typeof item.name !== "string" || typeof item.url !== "string") continue;
+      const { name, url, branch, role, account } = item;
+      entries.push({
+        name, url, branch: typeof branch === "string" ? branch : "main", role: role as RepositoryEntry["role"],
+        // An invalid account stays set as a marker, so it is never used and the answer is unknown.
+        ...(account === undefined ? {} : { account: typeof account === "string" ? account : "" }),
+      });
+    }
+    return entries;
+  } catch {
+    return null;
   }
 }
 
@@ -118,12 +148,25 @@ export function collectTasks(root: string, { run = spawnSync }: { run?: Run; now
     if (!target || !last) unassigned.push(session);
     else target.set(last.slug, [...(target.get(last.slug) ?? []), session]);
   }
+  const repositories = listedRepositories(root);
+  const token = tokenSource(run, root);
   const tasks: TaskRow[] = [...open].map((slug) => {
-    const { state, problem } = taskState(root, slug);
+    const { state, binding, problem } = taskState(root, slug);
+    const pulls: PullInfo[] = [];
+    if (binding?.branch) {
+      for (const name of binding.repositories) {
+        const entry = repositories?.find((item) => item.name === name);
+        if (!entry) pulls.push({ repository: name, state: "unknown" });
+        else {
+          const pull = pullRequest(entry, binding.branch, { run, token, cwd: root });
+          if (pull) pulls.push(pull);
+        }
+      }
+    }
     const sessions = byTask.get(slug) ?? [];
     const group = state === "blocked" ? "paused" : sessions.some((session) => session.status === "busy") ? "running" : "waiting";
     const next = problem ? "" : state ? (NEXT_ACTION[state] ?? "") : "";
-    return { slug, state, group, next, sessions, ...(problem ? { problem } : {}) };
+    return { slug, state, group, next, sessions, pulls, ...(problem ? { problem } : {}) };
   });
   const projects = [...byProject].map(([slug, sessions]) => ({ slug, sessions })).sort((a, b) => a.slug.localeCompare(b.slug));
   return {
