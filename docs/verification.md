@@ -129,6 +129,15 @@ The suites under `test/` cover:
   part).
 - `package.test.mjs`: package identity (`private`, `Apache-2.0`, Bun `>=1.3.3`,
   the `test` script, no dependencies and the entry `bin/agentic-toolkit.ts`).
+- `factory-parts.test.mjs` and `factory-session.test.mjs`: `runSession`, the
+  only place that starts Claude without a person present. Arguments and the
+  environment allow list, ports per slot, a missing or broken deny list stops
+  the start, turns and denials from the output, quota results and waiting that
+  does not count against the time limit, and the end of all processes of a
+  session, detached ones included (Linux only), also when the calling process
+  gets SIGINT, SIGTERM or SIGHUP, exits or breaks. SIGKILL of the caller is not
+  covered: Claude then runs on without a time limit. A stand-in plays the output of
+  Claude Code; no network, no quota.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
@@ -158,6 +167,12 @@ terminal emulator. Interactive flows beyond it are covered by the virtual
 terminal and by piped plain-text runs. Still manual: a full interactive run
 with `bunx` against a missing path in a real terminal, and a join run on
 a second folder.
+
+`test/live/session.mjs` runs `runSession` with a real Claude Code and a real
+deny list in a throwaway folder. It uses quota and a login, so it is started by
+hand and never in CI. Its head comment lists the options. It shows that the
+denials take effect, that normal work still succeeds, and that the time limit
+and an interrupted caller leave no process behind.
 
 These checks establish file formats, local CLI behavior and the delivery path on
 Linux. They do not prove native host discovery, role delegation or runtime
