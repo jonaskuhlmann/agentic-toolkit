@@ -366,8 +366,7 @@ describe("documentation workspace guidance", () => {
     const skill = read("create-task", "SKILL.md").replace(/\s+/g, " ");
     assert.ok(skill.includes("Add no content: no interpretation, summary, rationale, observed state, or open questions"), "no additions");
     assert.ok(skill.includes("Do not open links in the ticket, search the code, or research anything else."), "no research");
-    const template = read("create-task", "references/task_template.md");
-    assert.doesNotMatch(template, /^## (Original Input|Source Material|Initial Understanding|Rationale|Open Questions|References)$/m);
+    assert.doesNotMatch(read("create-task", "SKILL.md"), /^## (Original Input|Source Material|Initial Understanding|Rationale|Open Questions|References)$/m);
   });
 
   test("create-research reads own repositories under the workspace root", () => {

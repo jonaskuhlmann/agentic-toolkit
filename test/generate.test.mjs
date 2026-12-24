@@ -95,17 +95,14 @@ const EXPECTED_DEVIATIONS = [
 
 // Baseline reference files of listed skills whose content intentionally differs
 // from the baseline. Every entry must be named and reviewed, with its reason.
-// Structure outline Phase 4 (documentation repo): the task state moved to
-// tasks/<slug>/status.json, so the task template drops its status: key.
 // Structure outline Phase 5: in a documentation workspace each plan phase names its
 // code repositories and their verification commands (Repositories: / Verification:).
 // Skill rename (create-tdd to create-tech-design): the PRD final answers name the
 // next skill as /create-tech-design. describe-pr update from HumanLayer: the final
 // answer announces the CI watch (step 8) for a verified, authorized PR.
-// create-task copies the ticket unchanged: its template and final answer drop the
-// generated sections (initial understanding, rationale, open questions).
+// create-task copies the ticket unchanged: its final answer drops the statement on
+// generated sections (initial understanding, rationale).
 const CHANGED_REFERENCES = [
-  "create-task/references/task_template.md",
   "create-task/references/new_task_final_answer.md",
   "create-plan/references/plan_template.md",
   "create-prd/references/prd_final_answer_resolved.md",
@@ -114,8 +111,10 @@ const CHANGED_REFERENCES = [
 ];
 
 // Baseline files intentionally no longer generated (PRD R11, addendum A1): the
-// dormant PR walkthrough assets of describe-pr.
+// dormant PR walkthrough assets of describe-pr. The task template of create-task:
+// the ticket sets the structure, the frontmatter stands in SKILL.md.
 const REMOVED_FILES = [
+  "create-task/references/task_template.md",
   "describe-pr/references/pr_walkthrough_example.html",
   "describe-pr/scripts/inject-walkthrough-diffs.sh",
 ];
@@ -160,9 +159,9 @@ function withoutModelLine(content) {
   return Buffer.from(frontmatter.join("\n") + text.slice(end + 1), "utf8");
 }
 
-// Baseline output counts per host after the removal (addendum A1): 72 files for
-// the baseline default selection, 73 with setup-worktree.
-const BASELINE_COUNTS = { default: 72, optional: 73 };
+// Baseline output counts per host after the removal (addendum A1): 71 files for
+// the baseline default selection, 72 with setup-worktree.
+const BASELINE_COUNTS = { default: 71, optional: 72 };
 
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 

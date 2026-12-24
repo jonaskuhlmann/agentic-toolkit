@@ -120,22 +120,47 @@ directory starts at `01-task.md`.
 
 ## 4. Write and Verify the Capture
 
-Follow [the task template](./references/task_template.md). Copy the ticket's
-description, or the input, complete and unchanged, in its original language and
-without a surrounding code block. Convert only the markup of a Jira ticket to
-Markdown; its wording stays the same.
+The artifact is this frontmatter, the title as heading, and the content:
+
+```markdown
+---
+task: "[verified task slug]"
+type: task
+title: "[ticket title, or short title of the input]"
+repo: "[verified repository]"
+branch: "[verified active branch]"
+sha: "[verified HEAD, or unavailable]"
+created: "[actual ISO 8601 timestamp with timezone]"
+references:
+  - id: "[ticket ID, for example 32 or KEY-111]"
+    type: "[github-issue or jira-issue]"
+    url: "[ticket URL]"
+    retrieved: "[actual ISO 8601 timestamp with timezone]"
+---
+
+# [title]
+
+[content]
+```
+
+Use valid YAML, and `references: []` without a ticket. Do not add a `status:`
+key; the task state lives only in `tasks/<task-slug>/status.json`.
+
+The content is the ticket's description, or the input, complete and unchanged, in
+its original language, with its own headings and without a surrounding code block.
+The ticket's own template sets the structure. Convert only the markup of a Jira
+ticket to Markdown; its wording stays the same. Append these sections only when
+there is something to put in them:
+
+- `## Comments`: each ticket comment, unchanged, with author and date.
+- `## Attachments`: name and link of each ticket attachment.
+- `## Additional Input`: what the user wrote besides the ticket reference, unchanged.
 
 Add no content: no interpretation, summary, rationale, observed state, or open
-questions, and no headings beyond those of the template. Omit the template's
-optional sections when they would be empty. If a ticket lacks something, leave it
-missing.
+questions. If a ticket lacks something, leave it missing.
 
-Use valid YAML frontmatter containing verified task slug, repository, branch,
-commit (or `unavailable`), actual timestamp with timezone, and the ticket as
-reference. Do not add a `status:` key; the task state lives only in
-`tasks/<task-slug>/status.json`. Omit unknown optional fields. Use `references: []`
-without a ticket. Task files belong to the active working tree root,
-including when that root is an explicitly selected Git worktree.
+Task files belong to the active working tree root, including when that root is an
+explicitly selected Git worktree.
 
 When `.agentic-toolkit/bin/task.ts` is installed, create the task status after
 writing the capture: run `bun .agentic-toolkit/bin/task.ts status <task-slug> --init`
@@ -145,16 +170,14 @@ state `captured` and the Git user name as responsible person and assignee. Pass
 output; if it fails, report the failure and do not write the file by hand.
 
 Before handoff, verify the artifact number, the frontmatter, and that the content
-equals the ticket or input.
-Verify the active branch again if this workflow created one. If a write or branch
-operation failed partway through, report what actually changed and stop; do not
-claim successful task creation.
+equals the ticket or input. Verify the active branch again if this workflow
+created one. If a write or branch operation failed partway through, report what
+actually changed and stop; do not claim successful task creation.
 
 ## 5. Stop and Hand Off
 
 Suggest the session title `<task-slug>: capture`; it is a manual suggestion, not
 a claim that the host renamed the chat. Use [the output format](./references/new_task_final_answer.md)
 and link the created artifact. State setup problems and ticket content that
-could not be read. Stop after the capture. The user chooses
-whether to clarify, research, or plan next. Capture does not approve any of those
-steps.
+could not be read. Stop after the capture. The user chooses whether to clarify,
+research, or plan next. Capture does not approve any of those steps.
