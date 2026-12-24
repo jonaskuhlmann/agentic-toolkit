@@ -6,6 +6,7 @@
 // starts.
 
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
@@ -20,6 +21,7 @@ import { CHECK_EXIT, MARKS, runCheck } from "./check-run.ts";
 import { loadWorkspaceModule } from "./check.ts";
 import { TaskError, TaskUsageError } from "./errors.ts";
 import { launchCommand, launchLine } from "./launch.ts";
+import { appendEntry, localIso } from "./session-map.ts";
 import { latestPlan, parsePlanPhases, selectPhase } from "./plan-phases.ts";
 import type { PlanPhase } from "./plan-phases.ts";
 import { changeStatus } from "./status-command.ts";
@@ -121,7 +123,8 @@ export function describeStart(prepared: Awaited<ReturnType<typeof prepareStart>>
 /**
  * Run the check, then open the implementation session (or print its command).
  * The check's exit 2 stops before anything opens. Without print, the task state moves
- * to implementing (never back) before the host starts.
+ * to implementing (never back) before the host starts. Claude Code gets a session id chosen
+ * here, and the link to the task is written before the start, so it works without the hook.
  * out receives the command with print; info receives the report (stderr with print).
  */
 export async function runStart(cwd: string, slug: string, {
@@ -131,7 +134,8 @@ export async function runStart(cwd: string, slug: string, {
   info = print ? (text) => process.stderr.write(text) : out,
   spawn = spawnSync,
   now = new Date(),
-}: { phase?: number; print?: boolean; out?: Out; info?: Out; spawn?: typeof spawnSync; now?: Date } = {}) {
+  newSessionId = randomUUID,
+}: { phase?: number; print?: boolean; out?: Out; info?: Out; spawn?: typeof spawnSync; now?: Date; newSessionId?: () => string } = {}) {
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   const checked = await runCheck(cwd, slug, { out: info });
   if (checked === CHECK_EXIT.block) {
@@ -149,11 +153,25 @@ export async function runStart(cwd: string, slug: string, {
     root: prepared.root, slug, taskDirectory: prepared.taskDirectory,
     init: false, state: "implementing", responsible: undefined, assignees: undefined,
   }, { out: info, now });
-  info(`opening: ${line}\n`);
-  const { launch } = prepared;
+  let { launch } = prepared;
+  if (launch.host === "claude-code") {
+    const session = newSessionId();
+    try {
+      // no title field: the name is already set by --name
+      appendEntry(prepared.main, {
+        at: localIso(now), session, kind: "task", slug,
+        step: `implement p${prepared.phase.number}`,
+      });
+    } catch (error) {
+      info(`warning: cannot record the session link in .agentic-toolkit/sessions.jsonl: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+    launch = { ...launch, args: [...launch.args, "--session-id", session] };
+  }
+  const openLine = launchLine(launch);
+  info(`opening: ${openLine}\n`);
   const result = spawn(launch.command, launch.args, { cwd: launch.cwd, stdio: "inherit" });
   if (result.error) {
-    throw new TaskError(`cannot start ${launch.command}: ${result.error.message}; run it yourself: ${line}`);
+    throw new TaskError(`cannot start ${launch.command}: ${result.error.message}; run it yourself: ${openLine}`);
   }
   return result.status ?? 0;
 }

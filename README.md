@@ -978,7 +978,7 @@ worktrees are attached:
 
 | Host | Command that opens the session |
 | --- | --- |
-| Claude Code | `claude '<first prompt>' --add-dir <worktree>...` |
+| Claude Code | `claude '<first prompt>' --add-dir <worktree>... --name '<slug>: implement p<N>' --session-id <id>` |
 | Copilot in VS Code | `code . --add <worktree>...`; the first prompt is printed for the chat |
 | Codex CLI | `codex '<first prompt>' --add-dir <worktree>...` |
 
@@ -993,8 +993,14 @@ worktrees are attached:
   skill text. The host does not enforce it.
 - The first prompt names the plan, the phase, the task folder, the worktrees,
   the branch and the plan's verification commands.
+- For Claude Code, `start` names the session `<slug>: implement p<N>`, picks
+  the session id itself and appends the link to the task to
+  `.agentic-toolkit/sessions.jsonl` before the start, so it works without the
+  hook. If the file cannot be written, `start` prints a warning and starts
+  anyway. Copilot and Codex get neither a name nor a link.
 - `--print` prints the command instead of running it and changes nothing: no
-  host starts and the state stays. The check and the summary go to stderr,
+  host starts, the state stays, and nothing is written to `sessions.jsonl`. The
+  printed command has `--name` but no `--session-id`. The check and the summary go to stderr,
   and the command goes to stdout.
 - If you open a code worktree directly as the session folder, the toolkit
   skills are not available there, because code repositories carry no toolkit
@@ -1160,6 +1166,11 @@ terminals, Windows consoles and macOS is untested.
   skill (Claude Code only) calls it, and a `PreToolUse` entry for the `Skill`
   tool catches skills Claude starts itself. The name follows with the next
   prompt. Setup installs 28 skills for Claude Code (27 for Copilot and Codex).
+- **`task.ts start` names and links its Claude Code session.** The session
+  opens as `<task-slug>: implement p<N>` with a session id chosen by `start`,
+  and the link to the task is recorded before the start, so it works without
+  the hook. `--print` shows `--name` and writes nothing. Copilot and Codex
+  commands are unchanged.
 - **Setup ignores `.agentic-toolkit/sessions.jsonl`.** Every setup checks the
   rule, so an update proposes it as a `.gitignore` diff that needs approval.
 - **Deleted old scripts no longer stop an update.** A managed file that
