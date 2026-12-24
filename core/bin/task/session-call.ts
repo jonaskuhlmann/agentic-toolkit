@@ -34,7 +34,7 @@ const STEPS: Readonly<Record<string, string>> = {
 };
 
 /** Blocks the IDE adds to a prompt (open file, selection), before or after what the person typed. */
-const IDE_BLOCK = /<(ide_[a-z_]+)>[\s\S]*?<\/\1>/g;
+export const IDE_BLOCK = /<(ide_[a-z_]+)>[\s\S]*?<\/\1>/g;
 
 const TASK_PATH = /(?:^|[/\s"'`@(])tasks\/([A-Za-z0-9][A-Za-z0-9-]*)(?=[/\s"'`),:;]|$)/;
 const PHASE = /(?:^|\s)(?:--phase[\s=]+|phase\s+|p)(\d+)(?=\s|$|[.,;:])/i;

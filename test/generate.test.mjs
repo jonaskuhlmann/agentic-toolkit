@@ -125,6 +125,10 @@ const REMOVED_FILES = [
 // in each host profile.
 const ADDED_SKILLS = ["create-test-plan", "run-acceptance"];
 
+// Skills only one host gets: use-task needs the session id of Claude Code.
+const HOST_ONLY_SKILLS = { "claude-code": ["use-task"] };
+const addedSkills = (host) => [...ADDED_SKILLS, ...(HOST_ONLY_SKILLS[host] ?? [])];
+
 // Roles whose generated file intentionally differs from the baseline, per host.
 // Every entry must be named and reviewed; the only allowed difference is the
 // added model line, so the file minus that line still matches the baseline.
@@ -178,15 +182,15 @@ function hashTree(root, prefix = "", result = {}) {
 /** Generated paths of the added skills for one host, read from core/skills. */
 function addedPaths(host) {
   const { skillsDir } = loadProfile(host);
-  return ADDED_SKILLS.flatMap((name) =>
+  return addedSkills(host).flatMap((name) =>
     Object.keys(hashTree(join(TOOLKIT, "core", "skills", name))).map((relative) => `${skillsDir}/${name}/${relative}`),
   );
 }
 
 // Exact output counts per host: the baseline counts plus every added skill file.
 const ADDED_FILE_COUNT = addedPaths(HOSTS[0]).length;
-const EXPECTED_COUNTS = Object.fromEntries(
-  Object.entries(BASELINE_COUNTS).map(([variant, count]) => [variant, count + ADDED_FILE_COUNT]),
+const expectedCounts = (host) => Object.fromEntries(
+  Object.entries(BASELINE_COUNTS).map(([variant, count]) => [variant, count + addedPaths(host).length]),
 );
 
 function withoutDeviations(host, entries) {
@@ -197,7 +201,7 @@ function withoutDeviations(host, entries) {
     ...REMOVED_FILES.map((path) => `${skillsDir}/${path}`),
     ...roleDeviationPaths(host),
   ]);
-  const addedPrefixes = ADDED_SKILLS.map((name) => `${skillsDir}/${name}/`);
+  const addedPrefixes = addedSkills(host).map((name) => `${skillsDir}/${name}/`);
   return Object.fromEntries(
     Object.entries(entries)
       .filter(([path]) => !excluded.has(path) && !addedPrefixes.some((prefix) => path.startsWith(prefix)))
@@ -247,7 +251,7 @@ describe("baseline manifest equality", () => {
         const args = [target, "--operation", "generate", "--host", host, "--output-dir", output, ...flags];
         const result = runCli([...args, "--non-interactive", "--authorize"]);
         assert.equal(result.status, 0, result.stderr);
-        assert.match(result.stdout, new RegExp(`Generated ${EXPECTED_COUNTS[manifest]} file\\(s\\) in `));
+        assert.match(result.stdout, new RegExp(`Generated ${expectedCounts(host)[manifest]} file\\(s\\) in `));
         const written = hashTree(output);
         assert.deepEqual(Object.keys(written).sort(), expectedPaths(host, manifest));
         assert.deepEqual(withoutDeviations(host, written), withoutDeviations(host, MANIFEST[host][manifest]));
@@ -348,8 +352,17 @@ describe("baseline manifest equality", () => {
       for (const [variant, optional] of Object.entries(VARIANTS)) {
         const actual = Object.keys(hashOutputs(collectOutputs(loadProfile(host), optional))).sort();
         assert.deepEqual(actual, expectedPaths(host, variant));
-        assert.equal(actual.length, EXPECTED_COUNTS[variant], `${host} ${variant}`);
+        assert.equal(actual.length, expectedCounts(host)[variant], `${host} ${variant}`);
         assert.equal(Object.keys(MANIFEST[host][variant]).length, BASELINE_COUNTS[variant] + REMOVED_FILES.length);
+      }
+    }
+  });
+
+  test("a host-only skill is registered in its host and in no other", () => {
+    for (const [host, names] of Object.entries(HOST_ONLY_SKILLS)) {
+      for (const other of HOSTS) {
+        const registered = new Map(loadProfile(other).skills);
+        for (const name of names) assert.equal(registered.has(name), other === host, `${other}: ${name}`);
       }
     }
   });
@@ -359,7 +372,7 @@ describe("baseline manifest equality", () => {
     for (const host of HOSTS) {
       const profile = loadProfile(host);
       const registered = new Map(profile.skills);
-      for (const name of ADDED_SKILLS) {
+      for (const name of addedSkills(host)) {
         assert.equal(registered.get(name), `core/skills/${name}`, `${host}: ${name}`);
         assert.ok(!EXPECTED_DEVIATIONS.includes(name), `${name} is not a baseline deviation`);
         const prefix = `${profile.skillsDir}/${name}/`;

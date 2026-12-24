@@ -260,8 +260,8 @@ escape sequences. Every step has a flag, so all flows also run with
 | Codex CLI | `.agents/skills/<name>/` | `.codex/agents/<name>.toml` | `.codex/worktrees/` |
 
 Setup installs 27 skills (including `setup-worktree`) and six roles, 85
-generated files per host; with `--no-worktree` it installs 26 skills (84
-files). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
+generated files per host (Claude Code also gets `use-task`: 28 skills, 86
+files); with `--no-worktree` it installs 26 skills (84 files, 85 for Claude Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
 see [Hosts and Limits](#hosts-and-limits)); Copilot and Codex role files carry
 none. In addition:
 
@@ -473,7 +473,35 @@ The same step again adds no line. A different task adds a line and tells Claude
 to recommend a new session; the work is not held up. The hook never stops a
 prompt: any error ends without output and with exit code 0.
 
-Setup does not change `.claude/settings.json`. Add the hook to the one of your
+### Skills started by Claude, and `/use-task`
+
+A skill that Claude starts in the middle of a sentence ("now run /create-plan 47")
+is no typed call. The `PreToolUse` event of the `Skill` tool catches it: the hook
+records the link as pending and the next prompt sets the name, because a
+`PreToolUse` hook cannot rename a session. A skill started by a subagent
+(`agent_id` in the input) is ignored. When Claude has to ask which task is meant,
+the hint carries the command to run after the answer. If the session is already
+at `implement p2`, a skill call without a phase keeps that phase.
+
+`/use-task <slug|number>` links a free session. Typed, the hook names the session
+at once; the skill then runs `task.ts use`, which finds the link and writes
+nothing more. Only Claude Code gets this skill, because the other hosts have no
+session id.
+
+```text
+bun .agentic-toolkit/bin/task.ts use <slug|number> [--step <step>] [--session <id>]
+
+  --step      default: state from status.json (captured: task, implementing: implement)
+  --session   default: CLAUDE_CODE_SESSION_ID
+```
+
+Several matches, an unknown name, a number such as `37` that fits several open
+tasks or a missing session id end with exit code 2 and a message. After
+`--resume` the environment variable may hold an old id, which is why the hint of
+the hook passes `--session`. A project has no step, so its session is named by
+the project alone.
+
+Setup does not change `.claude/settings.json`. Add both hooks to the one of your
 project:
 
 ```json
@@ -481,6 +509,14 @@ project:
   "hooks": {
     "UserPromptSubmit": [
       {
+        "hooks": [
+          { "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/.agentic-toolkit/bin/task.ts\" hook", "timeout": 5 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
         "hooks": [
           { "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/.agentic-toolkit/bin/task.ts\" hook", "timeout": 5 }
         ]
@@ -1119,6 +1155,11 @@ terminals, Windows consoles and macOS is untested.
   `.agentic-toolkit/sessions.jsonl`. See
   [Session Names and Task Links](#session-names-and-task-links) for the entry
   to add to `.claude/settings.json`.
+- **`/use-task` and skills started by Claude link sessions too.** `task.ts use
+  <slug|number>` links a session to a task or project, the new `/use-task`
+  skill (Claude Code only) calls it, and a `PreToolUse` entry for the `Skill`
+  tool catches skills Claude starts itself. The name follows with the next
+  prompt. Setup installs 28 skills for Claude Code (27 for Copilot and Codex).
 - **Setup ignores `.agentic-toolkit/sessions.jsonl`.** Every setup checks the
   rule, so an update proposes it as a `.gitignore` diff that needs approval.
 - **Deleted old scripts no longer stop an update.** A managed file that

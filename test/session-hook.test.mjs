@@ -246,6 +246,149 @@ describe("steps and tasks over time", () => {
   });
 });
 
+/** A skill started by Claude: the PreToolUse event of the Skill tool. */
+const skillTool = (skill, args = "", extra = {}) =>
+  hook({ hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill, args }, ...extra });
+
+/** `task.ts use` as a process; the session id comes from the environment unless named. */
+function use(args, { session = SESSION, cwd = root } = {}) {
+  const useEnv = { ...env, CLAUDE_PROJECT_DIR: root };
+  delete useEnv.CLAUDE_CODE_SESSION_ID;
+  if (session) useEnv.CLAUDE_CODE_SESSION_ID = session;
+  return spawnSync(process.execPath, [join(root, ".agentic-toolkit/bin/task.ts"), "use", ...args], { cwd, encoding: "utf8", env: useEnv });
+}
+
+describe("skills started by Claude and the pending name", () => {
+  test("PreToolUse writes a pending entry, the next input sets the name once", () => {
+    assert.equal(skillTool("create-plan", "47"), null);
+    assert.deepEqual(entries().map(({ slug, step, title }) => [slug, step, title]), [["47-sessions-zuordnen-tasks-auflisten", "plan", "pending"]]);
+    const named = prompt("go on");
+    assert.equal(named.sessionTitle, "47-sessions-zuordnen-tasks-auflisten: plan");
+    assert.equal(entries().length, 2);
+    assert.equal(entries()[1].title, "set");
+    assert.equal(entries()[1].kind, undefined);
+    assert.equal(prompt("and again"), null);
+    assert.equal(entries().length, 2);
+  });
+
+  test("a typed call and the Skill tool for the same call write one entry", () => {
+    assert.equal(prompt("/create-plan 47").sessionTitle, "47-sessions-zuordnen-tasks-auflisten: plan");
+    assert.equal(skillTool("create-plan", "47"), null);
+    assert.equal(entries().length, 1);
+    rmSync(join(root, SESSIONS));
+    skillTool("create-plan", "47");
+    assert.equal(prompt("/create-plan 47").sessionTitle, "47-sessions-zuordnen-tasks-auflisten: plan", "the pending name is set");
+    assert.equal(entries().filter((entry) => entry.kind).length, 1);
+  });
+
+  test("a call from a subagent does nothing", () => {
+    assert.equal(skillTool("create-plan", "47", { agent_id: "a1b2c3" }), null);
+    assert.equal(entries().length, 0);
+  });
+
+  test("other tools, unknown skills and malformed tool input do nothing", () => {
+    assert.equal(hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" } }), null);
+    assert.equal(skillTool("ci-commit", "47"), null);
+    assert.equal(hook({ hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: "x" }), null);
+    assert.equal(hook({ hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: 5 } }), null);
+    assert.equal(entries().length, 0);
+  });
+
+  test("an unclear task asks with the command to run after the answer", () => {
+    const output = skillTool("create-plan", "#37");
+    assert.equal(output.hookEventName, "PreToolUse");
+    assert.match(output.additionalContext, /37-mcp-abrechnen, 37-mcp-projekte/);
+    assert.match(output.additionalContext, new RegExp(`task\\.ts use <task-or-project> --step "plan" --session ${SESSION}`));
+    assert.equal(entries().length, 0);
+  });
+
+  test("a skill without a phase keeps the phase of the session", () => {
+    prompt("/implement-plan 47 phase 2");
+    assert.equal(skillTool("implement-plan", "47"), null);
+    assert.equal(entries().length, 1);
+    assert.equal(entries()[0].step, "implement p2");
+  });
+
+  test("another task through the Skill tool recommends a new session", () => {
+    prompt("/create-plan 47");
+    const output = skillTool("create-plan", "37-mcp-projekte");
+    assert.match(output.additionalContext, /Recommend a new session/);
+    assert.equal(prompt("ok").sessionTitle, "37-mcp-projekte: plan");
+  });
+});
+
+describe("use", () => {
+  test("a typed /use-task names the session from status.json and the following use writes nothing", () => {
+    const output = prompt("/use-task 47");
+    assert.equal(output.sessionTitle, "47-sessions-zuordnen-tasks-auflisten: design");
+    assert.deepEqual({ ...entries()[0], at: "x" }, { at: "x", session: SESSION, kind: "task", slug: "47-sessions-zuordnen-tasks-auflisten", step: "design" });
+    const result = use(["47"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already works on/);
+    assert.equal(entries().length, 1);
+  });
+
+  test("the step follows the state: captured is task, implementing is implement", () => {
+    makeTask("40-erfasst", "captured");
+    makeTask("41-laeuft", "implementing");
+    assert.equal(prompt("/use-task 40").sessionTitle, "40-erfasst: task");
+    assert.equal(prompt("/use-task 41").sessionTitle, "41-laeuft: implement");
+  });
+
+  test("use links with the state's step and the name follows with the next input", () => {
+    const result = use(["37-mcp-projekte"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Linked session .* to 37-mcp-projekte: plan/);
+    assert.equal(entries()[0].title, "pending");
+    assert.equal(prompt("hello").sessionTitle, "37-mcp-projekte: plan");
+  });
+
+  test("use --step and --session keep the step after a question", () => {
+    const result = use(["#37", "--step", "outline", "--session", OTHER]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /matches several: 37-mcp-abrechnen, 37-mcp-projekte/);
+    const linked = use(["37-mcp-projekte", "--step", "outline", "--session", OTHER], { session: null });
+    assert.equal(linked.status, 0, linked.stderr);
+    assert.deepEqual(entries().map(({ session, step }) => [session, step]), [[OTHER, "outline"]]);
+    assert.equal(prompt("next", { session_id: OTHER }).sessionTitle, "37-mcp-projekte: outline");
+  });
+
+  test("a project has no step", () => {
+    mkdirSync(join(root, "knowledge/projects/software-factory"), { recursive: true });
+    assert.equal(prompt("/use-task software-factory").sessionTitle, "software-factory");
+    assert.equal(entries()[0].step, null);
+  });
+
+  test("a typed /use-task with an ambiguous or unknown name writes nothing and leaves the question to the skill", () => {
+    assert.equal(prompt("/use-task 37"), null);
+    assert.equal(prompt("/use-task nonsense"), null);
+    assert.equal(entries().length, 0);
+  });
+
+  test("no session id, an ambiguous number, an unknown name and a bad step end with exit 2", () => {
+    const missing = use(["47"], { session: null });
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /no session id/);
+    const ambiguous = use(["37"]);
+    assert.equal(ambiguous.status, 2);
+    assert.match(ambiguous.stderr, /37-mcp-abrechnen, 37-mcp-projekte/);
+    const unknown = use(["no-such-task"]);
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /matches no open task or project/);
+    assert.equal(use(["47", "--step", "Plan!"]).status, 2);
+    assert.equal(use(["47", "--session", "../x"]).status, 2);
+    assert.equal(use([]).status, 2);
+    assert.equal(entries().length, 0);
+  });
+
+  test("use from a subfolder writes into the main checkout", () => {
+    const sub = join(root, "tasks", "37-mcp-projekte");
+    assert.equal(use(["47"], { cwd: sub }).status, 0);
+    assert.equal(entries().length, 1);
+    assert.equal(existsSync(join(sub, ".agentic-toolkit")), false);
+  });
+});
+
 describe("robustness", () => {
   test("a broken line, an unreadable file and invalid input end with exit 0", () => {
     writeFileSync(join(root, SESSIONS), "{not json\n");

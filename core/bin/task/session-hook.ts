@@ -5,49 +5,39 @@ import { basename, dirname, isAbsolute, resolve } from "node:path";
 
 import { isObject, realOrSelf } from "../shared/files.ts";
 import { git } from "../shared/git.ts";
-import { parsePrompt, stepLabel } from "./session-call.ts";
+import { IDE_BLOCK, parsePrompt, stepLabel } from "./session-call.ts";
 import type { SkillCall } from "./session-call.ts";
-import { appendEntry, lastEntry, localIso, readEntries } from "./session-map.ts";
+import { appendEntry, lastEntry, localIso, pendingEntry, readEntries } from "./session-map.ts";
 import type { SessionEntry } from "./session-map.ts";
 import { resolveTarget } from "./session-task.ts";
 import type { Resolved } from "./session-task.ts";
+import { SESSION_ID, linkSession, sameSubject, stepOf, titleOf } from "./session-use.ts";
+import type { Subject } from "./session-use.ts";
 
 export type HookOutput = {
-  hookSpecificOutput: { hookEventName: "UserPromptSubmit"; sessionTitle?: string; additionalContext?: string };
+  hookSpecificOutput: {
+    hookEventName: "UserPromptSubmit" | "PreToolUse"; sessionTitle?: string; additionalContext?: string;
+  };
 };
 
-const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const TICKET = /^#?(\d+|[A-Z][A-Z0-9]*-[1-9]\d*)$/;
+const USE_TASK = /^\/use-task\s+(\S+)\s*$/;
 
-type Subject = { kind: "task" | "project" | "ticket"; slug: string };
-
-const sameSubject = (a: Subject, b: Subject) => a.kind === b.kind && a.slug === b.slug;
-
-/** `implement` without a phase continues `implement p2`: the phase is not lost. */
-const sameStep = (previous: string | null, next: string) =>
-  previous === next || (next === "implement" && previous !== null && previous.startsWith("implement "));
-
-function unclear(call: SkillCall, resolved: Resolved) {
+/** What to tell Claude when the task is unclear, with the command that links the session afterwards. */
+function unclear(call: SkillCall, resolved: Resolved, session: string) {
   const what = call.target ? `"${call.target}"` : "no task";
   const options = resolved.kind === "ambiguous"
     ? ` It matches several: ${resolved.candidates.join(", ")}.`
     : resolved.kind === "none" && call.target ? " It matches no open task or project." : "";
-  return `The session is not linked to a task: /${call.skill} named ${what}.${options} Ask the user which task or project is meant before you continue.`;
+  const command = `bun .agentic-toolkit/bin/task.ts use <task-or-project> --step "${stepLabel(call)}" --session ${session}`;
+  return `The session is not linked to a task: /${call.skill} named ${what}.${options} Ask the user which task or project is meant before you continue, ` +
+    `then link the session with: ${command}`;
 }
 
-/**
- * Handle one hook input. Returns the output for Claude Code, or null when there is nothing to
- * say. Records the link in sessions.jsonl.
- */
-export function runHook(input: unknown, { root, now = new Date() }: { root: string; now?: Date }): HookOutput | null {
-  if (!isObject(input) || input.hook_event_name !== "UserPromptSubmit") return null;
-  const { session_id: session, prompt } = input;
-  if (typeof session !== "string" || !SESSION_ID.test(session) || typeof prompt !== "string") return null;
-  const call = parsePrompt(prompt);
-  if (!call) return null;
-  const entries = readEntries(root);
-  const last = lastEntry(root, entries, session);
+type Decision = { subject: Subject; step: string } | { ask: string } | null;
 
+/** Which task and step a skill call means for this session; null when the call is no part of the flow. */
+function decide(root: string, session: string, call: SkillCall, last: SessionEntry | null): Decision {
   let subject: Subject;
   if (call.skill === "create-task") {
     // The folder of a new task does not exist yet: the ticket number stands for it.
@@ -56,25 +46,89 @@ export function runHook(input: unknown, { root, now = new Date() }: { root: stri
   } else if (call.target) {
     const resolved = resolveTarget(root, call.target);
     if (resolved.kind === "none" && call.plainWord && last) subject = last;
-    else if (resolved.kind === "ambiguous" || resolved.kind === "none") return context(unclear(call, resolved));
+    else if (resolved.kind === "ambiguous" || resolved.kind === "none") return { ask: unclear(call, resolved, session) };
     else subject = resolved;
   } else if (last) {
     subject = last;
   } else {
-    return context(unclear(call, { kind: "none" }));
+    return { ask: unclear(call, { kind: "none" }, session) };
   }
+  return { subject, step: stepLabel(call) };
+}
 
-  const step = stepLabel(call);
-  if (last && sameSubject(last, subject) && sameStep(last.step, step)) return null;
-  const entry: SessionEntry = { at: localIso(now), session, kind: subject.kind, slug: subject.slug, step };
-  appendEntry(root, entry);
-  const output: HookOutput = { hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: `${subject.slug}: ${step}` } };
-  if (last && !sameSubject(last, subject)) {
-    output.hookSpecificOutput.additionalContext =
-      `This session worked on ${last.slug} and now works on ${subject.slug}. Recommend a new session for ${subject.slug}, but do not hold up the work.`;
-  }
+const RECOMMEND = (from: string, to: string) =>
+  `This session worked on ${from} and now works on ${to}. Recommend a new session for ${to}, but do not hold up the work.`;
+
+/** A typed `/use-task 47`: the person names the task, the step follows from its state. */
+function typedUse(root: string, session: string, target: string, now: Date): HookOutput | null {
+  const resolved = resolveTarget(root, target);
+  if (resolved.kind === "ambiguous" || resolved.kind === "none" || resolved.kind === "ticket") return null; // the skill asks
+  const subject: Subject = { kind: resolved.kind, slug: resolved.slug };
+  const step = stepOf(root, subject);
+  const linked = linkSession(root, session, subject, step, now);
+  if (!linked) return null;
+  const output = titled(titleOf(subject, step));
+  if (linked.previous && !sameSubject(linked.previous, subject)) output.hookSpecificOutput.additionalContext = RECOMMEND(linked.previous.slug, subject.slug);
   return output;
 }
+
+/**
+ * Handle one hook input. Returns the output for Claude Code, or null when there is nothing to
+ * say. Records the link in sessions.jsonl.
+ *
+ * UserPromptSubmit names the session and links it. PreToolUse (a skill started by Claude) can
+ * only link: the name is set by the next prompt, so the entry waits as pending.
+ */
+export function runHook(input: unknown, { root, now = new Date() }: { root: string; now?: Date }): HookOutput | null {
+  if (!isObject(input)) return null;
+  const { session_id: session } = input;
+  if (typeof session !== "string" || !SESSION_ID.test(session)) return null;
+  if (input.hook_event_name === "PreToolUse") return preToolUse(input, session, root, now);
+  if (input.hook_event_name !== "UserPromptSubmit" || typeof input.prompt !== "string") return null;
+  const text = input.prompt.replace(IDE_BLOCK, "").trim();
+  const use = USE_TASK.exec(text);
+  const fromCall = use ? typedUse(root, session, use[1], now) : promptCall(parsePrompt(input.prompt), session, root, now);
+  if (fromCall?.hookSpecificOutput.sessionTitle) return fromCall;
+  // No new name from this input: set a name that is still pending from an earlier link.
+  const pending = pendingEntry(root, session);
+  if (!pending) return fromCall;
+  appendEntry(root, { at: localIso(now), session, title: "set" });
+  const output = titled(titleOf(pending, pending.step));
+  if (fromCall?.hookSpecificOutput.additionalContext) output.hookSpecificOutput.additionalContext = fromCall.hookSpecificOutput.additionalContext;
+  return output;
+}
+
+function promptCall(call: SkillCall | null, session: string, root: string, now: Date): HookOutput | null {
+  if (!call) return null;
+  const last = lastEntry(root, readEntries(root), session);
+  const decision = decide(root, session, call, last);
+  if (!decision) return null;
+  if ("ask" in decision) return context(decision.ask);
+  const linked = linkSession(root, session, decision.subject, decision.step, now);
+  if (!linked) return null;
+  const output = titled(titleOf(decision.subject, decision.step));
+  if (last && !sameSubject(last, decision.subject)) output.hookSpecificOutput.additionalContext = RECOMMEND(last.slug, decision.subject.slug);
+  return output;
+}
+
+function preToolUse(input: Record<string, unknown>, session: string, root: string, now: Date): HookOutput | null {
+  if (input.tool_name !== "Skill" || typeof input.agent_id === "string" || !isObject(input.tool_input)) return null;
+  const { skill, args } = input.tool_input;
+  if (typeof skill !== "string") return null;
+  const call = parsePrompt(`/${skill} ${typeof args === "string" ? args : ""}`);
+  if (!call) return null;
+  const last = lastEntry(root, readEntries(root), session);
+  const decision = decide(root, session, call, last);
+  if (!decision) return null;
+  if ("ask" in decision) return preContext(decision.ask);
+  const linked = linkSession(root, session, decision.subject, decision.step, now, "pending");
+  if (!linked) return null;
+  return last && !sameSubject(last, decision.subject) ? preContext(RECOMMEND(last.slug, decision.subject.slug)) : null;
+}
+
+const titled = (sessionTitle: string): HookOutput => ({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle } });
+
+const preContext = (text: string): HookOutput => ({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: text } });
 
 function context(text: string): HookOutput {
   return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };

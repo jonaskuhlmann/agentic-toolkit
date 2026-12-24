@@ -18,6 +18,7 @@
     {"name": "create-task", "source": "core/skills/create-task"},
     {"name": "setup", "source": "core/skills/setup"},
     {"name": "show-me", "source": "core/skills/show-me"},
+    {"name": "use-task", "source": "core/skills/use-task"},
     {"name": "configure-workspaces", "source": "core/skills/configure-workspaces"},
     {"name": "create-research-questions", "source": "core/skills/create-research-questions"},
     {"name": "iterate-research-questions", "source": "core/skills/iterate-research-questions"},

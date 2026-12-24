@@ -7,10 +7,15 @@ import { resolveTarget } from "./session-task.ts";
 
 export const SESSIONS_PATH = ".agentic-toolkit/sessions.jsonl";
 
+/** `pending`: the link is recorded, the session name is set with the next input. */
 export type SessionEntry = {
   at: string; session: string;
   kind: "task" | "project" | "ticket"; slug: string; step: string | null;
+  title?: "pending";
 };
+
+/** The second line of a pending entry: the name is set now. */
+export type TitleMark = { at: string; session: string; title: "set" };
 
 const KINDS = ["task", "project", "ticket"];
 
@@ -19,28 +24,49 @@ function isEntry(value: unknown): value is SessionEntry {
   const entry = value as Record<string, unknown>;
   return typeof entry.at === "string" && typeof entry.session === "string" && entry.session !== "" &&
     typeof entry.kind === "string" && KINDS.includes(entry.kind) && typeof entry.slug === "string" && entry.slug !== "" &&
-    (entry.step === null || typeof entry.step === "string");
+    (entry.step === null || typeof entry.step === "string") && (entry.title === undefined || entry.title === "pending");
 }
 
-/** All valid lines in file order; a missing or unreadable file gives none. */
-export function readEntries(root: string): SessionEntry[] {
+function isMark(value: unknown): value is TitleMark {
+  if (value === null || typeof value !== "object") return false;
+  const mark = value as Record<string, unknown>;
+  return typeof mark.at === "string" && typeof mark.session === "string" && mark.session !== "" && mark.title === "set" && mark.kind === undefined;
+}
+
+/** All valid lines in file order, links and name marks; a missing or unreadable file gives none. */
+export function readLines(root: string): (SessionEntry | TitleMark)[] {
   let text: string;
   try {
     text = readFileSync(join(root, SESSIONS_PATH), "utf8");
   } catch {
     return [];
   }
-  const entries: SessionEntry[] = [];
+  const entries: (SessionEntry | TitleMark)[] = [];
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     try {
       const value: unknown = JSON.parse(line);
-      if (isEntry(value)) entries.push(value);
+      if (isEntry(value) || isMark(value)) entries.push(value);
     } catch {
       // a broken line is skipped
     }
   }
   return entries;
+}
+
+/** The links in file order. */
+export function readEntries(root: string): SessionEntry[] {
+  return readLines(root).filter((line): line is SessionEntry => "kind" in line);
+}
+
+/** The latest link of a session while its name is still to be set, else null. */
+export function pendingEntry(root: string, session: string): SessionEntry | null {
+  let pending: SessionEntry | null = null;
+  for (const line of readLines(root)) {
+    if (line.session !== session) continue;
+    pending = "kind" in line ? (line.title === "pending" ? line : null) : null;
+  }
+  return pending && effective(root, pending);
 }
 
 /** True when the file is empty or ends with a newline. */
@@ -58,7 +84,7 @@ function endsWithNewline(path: string) {
 }
 
 /** Append one line. A symlink in place of the file stops it. */
-export function appendEntry(root: string, entry: SessionEntry) {
+export function appendEntry(root: string, entry: SessionEntry | TitleMark) {
   const path = join(root, SESSIONS_PATH);
   mkdirSync(dirname(path), { recursive: true });
   let prefix = "";

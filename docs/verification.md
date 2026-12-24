@@ -147,7 +147,11 @@ The suites under `test/` cover:
   same name; a question that only mentions a skill; a broken line, an
   unreadable file and invalid input with exit 0; calls from a subfolder, from
   `repos/<name>/` and from a linked worktree; the `.gitignore` rule in new and
-  existing installations and a second setup run without changes.
+  existing installations and a second setup run without changes. `PreToolUse`
+  for the `Skill` tool: a pending entry whose name the next prompt sets, one
+  entry for both events, subagent calls ignored; a typed `/use-task 47` and the
+  following `task.ts use` writing once; `use --step --session`; `use` without a
+  session id, with an ambiguous number or an unknown slug ending with exit 2.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
