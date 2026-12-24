@@ -177,6 +177,46 @@ describe("repository validation", () => {
   });
 });
 
+describe("account", () => {
+  const withAccount = (name, account, role = "own") => ({ ...entry(name, role), account });
+
+  test("a workspace.json without account keeps its bytes", () => {
+    const config = { repositories: [entry("product-a", "own"), entry("producer-x")] };
+    const bytes = `${JSON.stringify(config, null, 2)}\n`;
+    mkdirSync(join(scratch, ".agentic-toolkit"));
+    writeFileSync(join(scratch, ".agentic-toolkit/workspace.json"), bytes);
+    const read = readWorkspace(scratch);
+    assert.equal(serializeWorkspace(read).toString(), bytes);
+    assert.ok(read.repositories.every((item) => !("account" in item)));
+  });
+
+  test("an account is validated, kept and written after the other fields", () => {
+    const config = { repositories: [withAccount("product-a", "ilc4pone84"), entry("producer-x")] };
+    assert.deepEqual(validateRepositories(config), config);
+    assert.equal(serializeWorkspace(config).toString(), `${JSON.stringify(config, null, 2)}\n`);
+    assert.deepEqual(Object.keys(validateRepositories(config).repositories[0]), ["name", "url", "branch", "role", "account"]);
+  });
+
+  for (const account of ["", "-leading", "has space", "a/b", "x".repeat(40), "semi;colon", 7, null, "--token"]) {
+    test(`rejects the account ${JSON.stringify(account)}`, () => {
+      assert.throws(() => validateRepositories({ repositories: [{ ...entry("a", "own"), account }] }), /account must be a GitHub login/);
+    });
+  }
+
+  test("adding, replacing and changing the role keep the account", () => {
+    const base = [withAccount("a", "alice"), entry("b")];
+    const added = mergeRepositories(base, [entry("c")]);
+    assert.equal(added[0].account, "alice");
+    const replaced = mergeRepositories(base, [entry("a", "own", "/srv/a2")]);
+    assert.deepEqual([replaced[0].url, replaced[0].account], ["/srv/a2", "alice"]);
+    const renamed = mergeRepositories(base, [{ ...base[0], role: "reference" }]);
+    assert.deepEqual([renamed[0].role, renamed[0].account], ["reference", "alice"]);
+    const changed = mergeRepositories(base, [withAccount("a", "bob")]);
+    assert.equal(changed[0].account, "bob");
+    assert.ok(!("account" in added[1]));
+  });
+});
+
 describe("--workspace-repo flags", () => {
   test("parses name, URL, branch and role with defaults", () => {
     assert.deepEqual(parseRepositoryFlag("x=https://git.example/x.git"), entry("x"));

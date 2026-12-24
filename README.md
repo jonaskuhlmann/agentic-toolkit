@@ -260,8 +260,8 @@ escape sequences. Every step has a flag, so all flows also run with
 | Codex CLI | `.agents/skills/<name>/` | `.codex/agents/<name>.toml` | `.codex/worktrees/` |
 
 Setup installs 27 skills (including `setup-worktree`) and six roles, 85
-generated files per host; with `--no-worktree` it installs 26 skills (84
-files). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
+generated files per host (Claude Code also gets `use-task`: 28 skills, 86
+files); with `--no-worktree` it installs 26 skills (84 files, 85 for Claude Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
 see [Hosts and Limits](#hosts-and-limits)); Copilot and Codex role files carry
 none. In addition:
 
@@ -429,6 +429,171 @@ must use the same branch. `--branch <branch> --rebind` changes the branch of
 the whole task and is written to the history. Only `own` repositories of
 `workspace.json` can be bound, and a `done` or `cancelled` task keeps its
 binding.
+
+## Session Names and Task Links
+
+For Claude Code, the installed `task.ts hook` names a session after the skill
+call that starts it and records which task the session works on. A skill call
+typed at the start of a prompt, such as `/create-plan 47`, gives the session the
+name `<task-slug>: <work-step>` (`47-sessions-zuordnen-tasks-auflisten: plan`)
+and appends one line to `.agentic-toolkit/sessions.jsonl`. The file is local and
+Git-ignored; setup adds its rule to `.gitignore` on every run. Blocks that VS
+Code puts around the prompt (`<ide_opened_file>` and the like) are ignored.
+
+| Skill | Step in the name |
+| --- | --- |
+| `create-task` | `task` |
+| `create-research-questions` | `questions` |
+| `create-research` | `research` |
+| `create-prd` | `prd` |
+| `create-design-discussion` | `design` |
+| `create-tech-design` | `tech-design` |
+| `create-test-plan` | `test-plan` |
+| `create-structure-outline` | `outline` |
+| `create-plan` | `plan` |
+| `implement-plan`, `implement-outline`, `iterate-implementation` | `implement`, with the phase: `implement p2` |
+| `run-acceptance` | `acceptance` |
+| `review-artifact-comments` | `review` |
+| `describe-pr` | `pr` |
+
+An `iterate-*` skill has the step of its `create-*` skill. Other skills change
+nothing. What follows the skill names the task:
+
+- a slug (`37-mcp-projekte`) or a path below `tasks/`;
+- a number (`47`, `#47`, `KEY-111`), which means only open tasks. When several
+  match, or none, Claude is told the candidates and asks, and nothing is
+  recorded. Without anything after the skill, or with plain text such as
+  `/iterate-plan make it shorter`, the task of the session's last entry counts;
+- a project, the name of a folder below `knowledge/projects/`. A project and a
+  task of the same name are ambiguous;
+- `/create-task #47` is named `47: task`, because the folder does not exist yet.
+  The entry counts as the task once exactly one open folder matches the number.
+
+The same step again adds no line. A different task adds a line and tells Claude
+to recommend a new session; the work is not held up. The hook never stops a
+prompt: any error ends without output and with exit code 0.
+
+### Skills started by Claude, and `/use-task`
+
+A skill that Claude starts in the middle of a sentence ("now run /create-plan 47")
+is no typed call. The `PreToolUse` event of the `Skill` tool catches it: the hook
+records the link as pending and the next prompt sets the name, because a
+`PreToolUse` hook cannot rename a session. A skill started by a subagent
+(`agent_id` in the input) is ignored. When Claude has to ask which task is meant,
+the hint carries the command to run after the answer. If the session is already
+at `implement p2`, a skill call without a phase keeps that phase.
+
+`/use-task <slug|number>` links a free session. Typed, the hook names the session
+at once; the skill then runs `task.ts use`, which finds the link and writes
+nothing more. Only Claude Code gets this skill, because the other hosts have no
+session id.
+
+```text
+bun .agentic-toolkit/bin/task.ts use <slug|number> [--step <step>] [--session <id>]
+
+  --step      default: state from status.json (captured: task, implementing: implement)
+  --session   default: CLAUDE_CODE_SESSION_ID
+```
+
+Several matches, an unknown name, a number such as `37` that fits several open
+tasks or a missing session id end with exit code 2 and a message. After
+`--resume` the environment variable may hold an old id, which is why the hint of
+the hook passes `--session`. A project has no step, so its session is named by
+the project alone.
+
+Setup does not change `.claude/settings.json`. Add both hooks to the one of your
+project:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/.agentic-toolkit/bin/task.ts\" hook", "timeout": 5 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          { "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/.agentic-toolkit/bin/task.ts\" hook", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The hook uses `CLAUDE_PROJECT_DIR` to find the main checkout, so a `cd` into
+another repository does not misplace the file. Copilot and Codex have no hook.
+
+## Open Tasks and Sessions
+
+`task.ts list` shows every open task, what comes next and which sessions work
+on it. It reads only and writes nothing, so it is safe in any folder of the
+project:
+
+```text
+bun .agentic-toolkit/bin/task.ts list
+```
+
+```text
+Waiting for you
+  37-mcp-projekte                       plan          Approve the plan, then task.ts start
+  47-sessions-zuordnen-tasks-auflisten  design        Clear the questions, then /create-structure-outline
+    Session "47-sessions-zuordnen-tasks-auflisten: design" (idle)
+
+Running
+  deadman-haakon                        implementing  Session "deadman-haakon: implement p2"  [PR #45 merged]
+
+Paused
+  40-beispiel                           blocked
+
+Sessions without a task
+  werkbank-3b (idle)
+```
+
+`done` and `cancelled` tasks are not listed. The group follows from the state
+and the sessions linked to the task:
+
+| Group | Condition |
+| --- | --- |
+| Paused | the state is `blocked` |
+| Running | at least one linked session is `busy` |
+| Waiting for you | every other open task, with the next action for its step |
+
+The next action by step: `captured` `/create-research`, `research`
+`/create-design-discussion`, `design` clear the questions and run
+`/create-structure-outline`, `outline` `/create-plan`, `plan` approve the plan
+and run `task.ts start`, `implementing` continue with `task.ts start`,
+`acceptance` accept it and set the state to `done`.
+
+Sessions come from `claude agents --json`, so only Claude Code sessions that run
+now appear, and only those whose folder lies in the project. A session counts
+for the task of its last entry in `.agentic-toolkit/sessions.jsonl`
+(see [Session Names and Task Links](#session-names-and-task-links)). A session
+linked to a project has its own group, **Projects**. A running session with no
+link, or linked to a task that is closed, is listed under **Sessions without a
+task**.
+
+- **Pull requests.** A task bound to repositories and a branch
+  (`task.ts bind`) shows the pull request of that branch at the end of its line:
+  `[PR #45 merged]`, `[PR #7 open]`, `[PR #8 draft]`, `[PR #9 closed]` or
+  `[no PR]`. With several bound repositories each entry names its repository.
+  The list asks `gh pr list` once per repository on `github.com`, for open tasks
+  only. If `gh` is missing, not logged in, fails or does not answer within ten
+  seconds, the entry reads `[PR unknown]` and the list stays complete. The
+  repositories of a workspace may belong to different GitHub accounts: name the
+  account in `workspace.json` (see [Repository account](#repository-account)).
+- If `claude` is missing, fails or does not answer within ten seconds, the tasks
+  are still listed, followed by "Sessions unknown".
+- A task whose `status.json` cannot be read is listed with the error; the list
+  does not stop.
+- If the host is Claude Code and `.claude/settings.json` (or
+  `settings.local.json`) holds no `task.ts hook` entry, the list says so and
+  points to this README. It never changes the file.
 
 ## BA Test Flow
 
@@ -702,6 +867,27 @@ bunx github:jonaskuhlmann/agentic-toolkit /path/to/doc-repo --host claude-code \
   `INDEX.md` and `workspace.json` keeps its bytes. The orientation file keeps
   its separate-layout paths (see above); adjust the map name there by hand.
 
+### Repository account
+
+A workspace may hold repositories of several GitHub accounts. Each entry of
+`workspace.json` takes an optional `"account"`, the GitHub login that owns the
+repository (letters, digits, `-` and `_`, at most 39 characters, not starting
+with `-` or `_`):
+
+```json
+{ "name": "app", "url": "https://github.com/alice/app.git", "branch": "main", "role": "own", "account": "alice" }
+```
+
+`task.ts list` uses it for the pull request of a task: it fetches the token with
+`gh auth token --user <account>` and gives it, as `GH_TOKEN`, to the one
+`gh pr list` call only. If that account is not logged in, the pull request is
+unknown; no other account's token is tried, the active account is never
+switched, and the token is never printed or stored. Without `account`, `gh`
+runs as it is configured. Add the field by hand; it is optional, a
+`workspace.json` without it keeps its bytes, and `--workspace-repo`, a role
+change or a repeated name keep an existing `account`. The next setup run records
+the edited file like any hand edit of a managed file.
+
 ### Converting an Installation
 
 A single-repository installation (worktree location `repo`, `home` or
@@ -879,7 +1065,7 @@ worktrees are attached:
 
 | Host | Command that opens the session |
 | --- | --- |
-| Claude Code | `claude '<first prompt>' --add-dir <worktree>...` |
+| Claude Code | `claude '<first prompt>' --add-dir <worktree>... --name '<slug>: implement p<N>' --session-id <id>` |
 | Copilot in VS Code | `code . --add <worktree>...`; the first prompt is printed for the chat |
 | Codex CLI | `codex '<first prompt>' --add-dir <worktree>...` |
 
@@ -894,8 +1080,14 @@ worktrees are attached:
   skill text. The host does not enforce it.
 - The first prompt names the plan, the phase, the task folder, the worktrees,
   the branch and the plan's verification commands.
+- For Claude Code, `start` names the session `<slug>: implement p<N>`, picks
+  the session id itself and appends the link to the task to
+  `.agentic-toolkit/sessions.jsonl` before the start, so it works without the
+  hook. If the file cannot be written, `start` prints a warning and starts
+  anyway. Copilot and Codex get neither a name nor a link.
 - `--print` prints the command instead of running it and changes nothing: no
-  host starts and the state stays. The check and the summary go to stderr,
+  host starts, the state stays, and nothing is written to `sessions.jsonl`. The
+  printed command has `--name` but no `--session-id`. The check and the summary go to stderr,
   and the command goes to stdout.
 - If you open a code worktree directly as the session folder, the toolkit
   skills are not available there, because code repositories carry no toolkit
@@ -995,6 +1187,7 @@ bun .agentic-toolkit/bin/task.ts status <slug> [--init] [--state STATE] [--respo
 bun .agentic-toolkit/bin/task.ts bind <slug> <repository> [--branch BRANCH] [--rebind]
 bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 bun .agentic-toolkit/bin/task.ts start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/task.ts list
 ```
 
 | Flag | Effect |
@@ -1050,6 +1243,39 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
+- **`task.ts list` shows the pull request of a task's branch.** A task bound to
+  repositories and a branch gets `[PR #45 merged]`, `[PR #7 open]`, `[PR #8
+  draft]`, `[PR #9 closed]`, `[no PR]` or `[PR unknown]` at the end of its line,
+  from `gh pr list` on `github.com` repositories.
+- **New optional `account` field per repository in `workspace.json`.** The
+  GitHub login that owns the repository; the list fetches that account's token
+  with `gh auth token --user` for the one `gh pr list` call and never switches
+  the active account. An existing `workspace.json` without it keeps its bytes.
+  See [Repository account](#repository-account).
+
+- **`task.ts list` shows open tasks and sessions.** It groups the open tasks as
+  "Waiting for you", "Running" and "Paused", names the next action per step and
+  lists the running Claude Code sessions of the project, also those without a
+  task. It reads only and writes nothing. See
+  [Open Tasks and Sessions](#open-tasks-and-sessions).
+- **Sessions are named and linked to their task.** `task.ts hook` is a Claude
+  Code hook for `UserPromptSubmit`: a typed skill call of the task flow sets the
+  session name `<task-slug>: <work-step>` and records the task in the local
+  `.agentic-toolkit/sessions.jsonl`. See
+  [Session Names and Task Links](#session-names-and-task-links) for the entry
+  to add to `.claude/settings.json`.
+- **`/use-task` and skills started by Claude link sessions too.** `task.ts use
+  <slug|number>` links a session to a task or project, the new `/use-task`
+  skill (Claude Code only) calls it, and a `PreToolUse` entry for the `Skill`
+  tool catches skills Claude starts itself. The name follows with the next
+  prompt. Setup installs 28 skills for Claude Code (27 for Copilot and Codex).
+- **`task.ts start` names and links its Claude Code session.** The session
+  opens as `<task-slug>: implement p<N>` with a session id chosen by `start`,
+  and the link to the task is recorded before the start, so it works without
+  the hook. `--print` shows `--name` and writes nothing. Copilot and Codex
+  commands are unchanged.
+- **Setup ignores `.agentic-toolkit/sessions.jsonl`.** Every setup checks the
+  rule, so an update proposes it as a `.gitignore` diff that needs approval.
 - **Deleted old scripts no longer stop an update.** A managed file that
   the toolkit no longer ships and that is already gone, such as one of the three
   `.mjs` scripts of 1.5.0, is dropped from `managed.json` instead of stopping

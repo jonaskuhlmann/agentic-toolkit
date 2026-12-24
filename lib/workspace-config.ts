@@ -144,13 +144,18 @@ export function parseRepositoryFlag(
   return validateRepositories({ repositories: [entry] }).repositories[0];
 }
 
-/** Replace entries with the same name and append new ones, keeping the existing order. */
+/**
+ * Replace entries with the same name and append new ones, keeping the existing order.
+ * A replacement without an account keeps the account of the entry it replaces.
+ */
 export function mergeRepositories(base: RepositoryEntry[], additions: RepositoryEntry[]): RepositoryEntry[] {
   const result = base.map((entry) => ({ ...entry }));
   for (const entry of additions) {
     const index = result.findIndex((item) => item.name === entry.name);
-    if (index >= 0) result[index] = { ...entry };
-    else result.push({ ...entry });
+    if (index >= 0) {
+      const account = entry.account ?? result[index].account;
+      result[index] = { ...entry, ...(account === undefined ? {} : { account }) };
+    } else result.push({ ...entry });
   }
   return validateRepositories({ repositories: result }).repositories;
 }

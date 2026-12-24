@@ -9,6 +9,9 @@
 //        bun .agentic-toolkit/bin/task.ts bind <slug> [<repository>] [--branch <branch>] [--rebind]
 //        bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 //        bun .agentic-toolkit/bin/task.ts start <slug> [--phase <n>] [--print]
+//        bun .agentic-toolkit/bin/task.ts use <slug|number> [--step <step>] [--session <id>]
+//        bun .agentic-toolkit/bin/task.ts list
+//        bun .agentic-toolkit/bin/task.ts hook          (Claude Code hook; reads JSON on stdin)
 
 import { parseArgs } from "node:util";
 
@@ -18,7 +21,11 @@ import { SLUG } from "./shared/task-slug.ts";
 import { bind, bindMirrors, prepareBind } from "./task/bind.ts";
 import type { PreparedBind } from "./task/bind.ts";
 import { runCheck } from "./task/check-run.ts";
-import { TaskUsageError } from "./task/errors.ts";
+import { TaskError, TaskUsageError } from "./task/errors.ts";
+import { collectTasks } from "./task/list.ts";
+import { listText } from "./task/list-text.ts";
+import { hookRoot, runHookCommand } from "./task/session-hook.ts";
+import { runUse } from "./task/session-use.ts";
 import { runStart } from "./task/start.ts";
 import { changeStatus } from "./task/status-command.ts";
 import type { StatusChange } from "./task/status-command.ts";
@@ -28,8 +35,14 @@ export { bind, bindMirrors, prepareBind } from "./task/bind.ts";
 export { compareVersions } from "./task/check-git.ts";
 export { CHECK_EXIT, runCheck } from "./task/check-run.ts";
 export { TaskError } from "./task/errors.ts";
+export { collectTasks } from "./task/list.ts";
+export { listText } from "./task/list-text.ts";
 export { launchCommand, launchLine } from "./task/launch.ts";
 export { latestPlan, parsePlanPhases, selectPhase } from "./task/plan-phases.ts";
+export { parsePrompt } from "./task/session-call.ts";
+export { runHook } from "./task/session-hook.ts";
+export { runUse } from "./task/session-use.ts";
+export { resolveTarget } from "./task/session-task.ts";
 export { runStart } from "./task/start.ts";
 export { LIFECYCLE, STATES, localDate, transition, validateStatus } from "./task/status.ts";
 
@@ -37,13 +50,18 @@ const USAGE =
   "usage: task.ts status <slug> [--init] [--state <state>] [--responsible <name>] [--assignees <a,b>]\n" +
   "       task.ts bind <slug> [<repository>] [--branch <branch>] [--rebind]\n" +
   "       task.ts check <slug> [--fix]\n" +
-  "       task.ts start <slug> [--phase <n>] [--print]\n";
+  "       task.ts start <slug> [--phase <n>] [--print]\n" +
+  "       task.ts use <slug|number> [--step <step>] [--session <id>]\n" +
+  "       task.ts list\n" +
+  "       task.ts hook\n";
 
-export const COMMANDS = ["status", "bind", "check", "start"] as const;
+export const COMMANDS = ["status", "bind", "check", "start", "use", "list"] as const;
 
 /** A parsed command line. */
 export type Command =
   | { help?: undefined; command: "start"; cwd: string; slug: string; phase: number | undefined; print: boolean }
+  | { help?: undefined; command: "use"; cwd: string; target: string; step: string | undefined; session: string | undefined }
+  | { help?: undefined; command: "list"; cwd: string }
   | { help?: undefined; command: "check"; cwd: string; slug: string; fix: boolean }
   | { help?: undefined; command: "bind"; bind: PreparedBind }
   | ({ help?: undefined; command: "status" } & StatusChange);
@@ -73,6 +91,8 @@ export function plan(argv: string[], cwd = process.cwd()): Command | { help: tru
         fix: { type: "boolean", default: false },
         phase: { type: "string" },
         print: { type: "boolean", default: false },
+        step: { type: "string" },
+        session: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
       allowPositionals: true,
@@ -86,6 +106,22 @@ export function plan(argv: string[], cwd = process.cwd()): Command | { help: tru
   const [word, ...rest] = positionals;
   const command = COMMANDS.find((name) => name === word);
   if (!command) throw new TaskUsageError(word ? `unknown command: ${word}` : "a command is required");
+  if (command === "list") {
+    if (rest.length !== 0 || values.init || values.rebind || values.fix || values.print || values.phase !== undefined ||
+      [values.state, values.responsible, values.assignees, values.branch, values.step, values.session].some((value) => value !== undefined)) {
+      throw new TaskUsageError("list takes no arguments");
+    }
+    return { command, cwd };
+  }
+  if (command === "use") {
+    if (rest.length !== 1) throw new TaskUsageError("use requires exactly one task slug or number");
+    if (values.init || values.rebind || values.fix || values.print || values.phase !== undefined ||
+      [values.state, values.responsible, values.assignees, values.branch].some((value) => value !== undefined)) {
+      throw new TaskUsageError("use takes only --step and --session");
+    }
+    return { command, cwd, target: rest[0], step: values.step, session: values.session ?? (process.env.CLAUDE_CODE_SESSION_ID || undefined) };
+  }
+  if (values.step !== undefined || values.session !== undefined) throw new TaskUsageError("--step and --session apply only to use");
   if (command === "start") {
     if (rest.length !== 1) throw new TaskUsageError("start requires exactly one task slug");
     if (values.init || values.rebind || values.fix || [values.state, values.responsible, values.assignees, values.branch].some((value) => value !== undefined)) {
@@ -147,8 +183,24 @@ export function plan(argv: string[], cwd = process.cwd()): Command | { help: tru
   };
 }
 
+/** The main checkout the session files belong to. */
+function rootOfSessions(cwd: string) {
+  try {
+    return hookRoot(null, process.env, cwd);
+  } catch {
+    throw new TaskError("not inside a Git working tree");
+  }
+}
+
 /** Run a planned command; return the exit code (a promise for check and start). */
 export function execute(planned: Command, { out = (text) => process.stdout.write(text), now = new Date() }: { out?: Out; now?: Date } = {}) {
+  if (planned.command === "list") {
+    out(listText(collectTasks(rootOfSessions(planned.cwd))));
+    return 0;
+  }
+  if (planned.command === "use") {
+    return runUse(rootOfSessions(planned.cwd), { target: planned.target, step: planned.step, session: planned.session, out, now });
+  }
   if (planned.command === "check") return runCheck(planned.cwd, planned.slug, { fix: planned.fix, out });
   if (planned.command === "start") return runStart(planned.cwd, planned.slug, { phase: planned.phase, print: planned.print, out, now });
   if (planned.command === "bind") {
@@ -159,6 +211,8 @@ export function execute(planned: Command, { out = (text) => process.stdout.write
 }
 
 export async function main(argv = process.argv.slice(2), cwd = process.cwd()) {
+  // The hook has its own way out: exit 2 would drop the person's input or block a skill.
+  if (argv[0] === "hook") return runHookCommand();
   try {
     const planned = plan(argv, cwd);
     if (planned.help) {

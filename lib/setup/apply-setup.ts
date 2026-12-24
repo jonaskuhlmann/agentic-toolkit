@@ -85,7 +85,8 @@ export async function runSetup(
   const updatedPreferences = updatedPreferencesFor(preferences, profile.profileId, worktree, shared);
   const preferencesChanged = !samePreferences(preferences, updatedPreferences);
   const rootLayout = worktree?.location === "workspace" && sameDirectory(worktree.base, root);
-  const ignoreContent = preferencesChanged || rootLayout ? ensureIgnores(root, { local: preferencesChanged, rootLayout, indexFile: worktree?.workspace?.indexFile ?? DEFAULT_INDEX_FILE }) : null;
+  // The session map is local too, and every setup installs the hook that writes it: check its rule each time.
+  const ignoreContent = ensureIgnores(root, { local: preferencesChanged, rootLayout, indexFile: worktree?.workspace?.indexFile ?? DEFAULT_INDEX_FILE });
   const approvals = parseApprovals(args.approveChange, "setup");
   const deletionApprovals = parseDeletionApprovals(args.approveDelete, "setup");
   // Every setup installs the task status script; every task skill records its state.

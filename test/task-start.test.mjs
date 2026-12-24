@@ -6,7 +6,7 @@
 // installed copy) gets an injected spawn that records the call.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -165,6 +165,14 @@ function prompt(phase, title, repositories, verification) {
 /** The attach arguments of a host for the given repositories. */
 const attach = (flag, repositories) => repositories.flatMap((name) => [flag, worktree(name)]);
 
+const SESSIONS = () => join(docs, ".agentic-toolkit", "sessions.jsonl");
+const NOW = new Date(2026, 11, 24, 10, 0, 0);
+const localIso = (date) => {
+  const pad = (number) => String(number).padStart(2, "0");
+  const offset = -date.getTimezoneOffset();
+  const zone = `${offset < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${zone}`;
+};
 const PHASE_1 = ["1", "Export endpoint", ["product-a"], "product-a: npm test"];
 const PHASE_2 = ["2", "Export endpoint + UI", ["product-a", "service-b"], "product-a: npm test; service-b: ./gradlew test"];
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
@@ -229,7 +237,7 @@ describe("task.ts start: launchCommand per host", () => {
       const claude = launchCommand("claude-code", context);
       assert.equal(claude.cwd, "/w/repos/team-docs");
       assert.equal(claude.command, "claude");
-      assert.deepEqual(claude.args, [claude.prompt, ...worktrees.flatMap((path) => ["--add-dir", path])]);
+      assert.deepEqual(claude.args, [claude.prompt, ...worktrees.flatMap((path) => ["--add-dir", path]), "--name", `order-export: implement p${context.phase.number}`]);
       assert.deepEqual(claude.attached, worktrees);
 
       const copilot = launchCommand("copilot-vscode", context);
@@ -248,7 +256,7 @@ describe("task.ts start: launchCommand per host", () => {
         assert.match(launch.notes[1], /^code-repo checks come from the plan: product-a: npm test/);
       }
     }
-    assert.equal(launchLine(launchCommand("claude-code", one)), `cd /w/repos/team-docs && claude ${quoted(launchCommand("claude-code", one).prompt)} --add-dir ${A}`);
+    assert.equal(launchLine(launchCommand("claude-code", one)), `cd /w/repos/team-docs && claude ${quoted(launchCommand("claude-code", one).prompt)} --add-dir ${A} --name ${quoted("order-export: implement p1")}`);
     assert.equal(launchLine(launchCommand("copilot-vscode", two)), `cd /w/repos/team-docs && code . --add ${A} --add ${B}`);
     assert.equal(launchLine(launchCommand("codex-cli", one)), `cd /w/repos/team-docs && codex ${quoted(launchCommand("codex-cli", one).prompt)} --add-dir ${A}`);
     assert.equal(launchCommand("claude-code", one).prompt, PROMPT_PARTS.join(" "));
@@ -271,8 +279,10 @@ describe("task.ts start: installed script", () => {
     const result = task("start", SLUG, "--print");
     assert.equal(result.status, 0, result.stderr + result.stdout);
     const [phase, title, repositories, verification] = PHASE_2;
-    const expected = `cd ${docs} && claude ${quoted(prompt(phase, title, repositories, verification))} ${attach("--add-dir", repositories).join(" ")}`;
+    const expected = `cd ${docs} && claude ${quoted(prompt(phase, title, repositories, verification))} ${attach("--add-dir", repositories).join(" ")} --name ${quoted("order-export: implement p2")}`;
     assert.equal(result.stdout, `${expected}\n`);
+    assert.doesNotMatch(result.stdout, /--session-id/, "--print starts no session");
+    assert.equal(existsSync(join(docs, ".agentic-toolkit", "sessions.jsonl")), false, "--print writes no link");
     assert.match(result.stderr, /^task check: order-export$/m);
     assert.match(result.stderr, /^task start: order-export$/m);
     assert.match(result.stderr, /^ {2}✓ plan 05-plan-order-export\.md, phase 2 "Export endpoint \+ UI" {3}repos: product-a, service-b$/m);
@@ -289,7 +299,7 @@ describe("task.ts start: installed script", () => {
     const result = task("start", SLUG, "--phase", "1", "--print");
     assert.equal(result.status, 0, result.stderr + result.stdout);
     const [phase, title, repositories, verification] = PHASE_1;
-    assert.equal(result.stdout, `cd ${docs} && claude ${quoted(prompt(phase, title, repositories, verification))} --add-dir ${worktree("product-a")}\n`);
+    assert.equal(result.stdout, `cd ${docs} && claude ${quoted(prompt(phase, title, repositories, verification))} --add-dir ${worktree("product-a")} --name ${quoted("order-export: implement p1")}\n`);
   });
 
   test("copilot-vscode and codex-cli open in the documentation repository and attach the worktrees", () => {
@@ -372,18 +382,24 @@ describe("task.ts start: installed script", () => {
         output += text;
       },
       spawn: (command, args, options) => {
-        calls.push({ command, args, cwd: options.cwd, state: JSON.parse(statusText()).state });
+        calls.push({ command, args, cwd: options.cwd, state: JSON.parse(statusText()).state, entry: readFileSync(SESSIONS(), "utf8") });
         return { status: 0 };
       },
+      now: NOW,
+      newSessionId: () => "11111111-1111-4111-8111-111111111111",
     });
     assert.equal(code, 0, output);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].command, "claude");
     assert.equal(calls[0].cwd, docs);
-    assert.deepEqual(calls[0].args.slice(1), attach("--add-dir", ["product-a", "service-b"]));
+    assert.deepEqual(calls[0].args.slice(1, 5), attach("--add-dir", ["product-a", "service-b"]));
+    assert.deepEqual(calls[0].args.slice(5, 7), ["--name", "order-export: implement p2"]);
+    assert.deepEqual(calls[0].args.slice(7), ["--session-id", "11111111-1111-4111-8111-111111111111"]);
+    assert.equal(calls[0].entry, `{"at":"${localIso(NOW)}","session":"11111111-1111-4111-8111-111111111111","kind":"task","slug":"order-export","step":"implement p2"}\n`, "the link exists before the start");
     assert.equal(calls[0].state, "implementing", "the state is written before the host starts");
     const status = JSON.parse(statusText());
     assert.equal(status.state, "implementing");
+    assert.match(output, /--session-id 11111111-1111-4111-8111-111111111111/);
     assert.deepEqual(status.history.at(-1), { state: "implementing", on: status.updated, by: USER });
     assert.match(output, /^opening: cd .* && claude /m);
 
@@ -395,5 +411,34 @@ describe("task.ts start: installed script", () => {
       runStart(docs, SLUG, { out: () => {}, spawn: () => ({ error: new Error("spawnSync claude ENOENT") }) }),
       /cannot start claude: spawnSync claude ENOENT; run it yourself: cd .* && claude /,
     );
+  });
+  test("an unwritable session file gives a warning and Claude starts anyway; Copilot and Codex get no link", async () => {
+    rmSync(SESSIONS(), { force: true });
+    mkdirSync(SESSIONS());
+    let output = "";
+    const calls = [];
+    const code = await runStart(docs, SLUG, {
+      out: (text) => {
+        output += text;
+      },
+      spawn: (command, args) => {
+        calls.push({ command, args });
+        return { status: 0 };
+      },
+    });
+    assert.equal(code, 0, output);
+    assert.match(output, /^warning: cannot record the session link in \.agentic-toolkit\/sessions\.jsonl: /m);
+    assert.equal(calls.length, 1, "the start goes on");
+    assert.equal(calls[0].args.at(-2), "--session-id");
+    rmSync(SESSIONS(), { recursive: true });
+
+    for (const host of ["copilot-vscode", "codex-cli"]) {
+      setHost(host);
+      const other = [];
+      await runStart(docs, SLUG, { out: () => {}, spawn: (command, args) => other.push({ command, args }) || { status: 0 } });
+      assert.equal(other[0].args.includes("--name"), false, host);
+      assert.equal(other[0].args.includes("--session-id"), false, host);
+      assert.equal(existsSync(SESSIONS()), false, `${host} writes no link`);
+    }
   });
 });

@@ -12,6 +12,9 @@ export type LaunchContext = {
   slug: string; worktrees: PhaseWorktree[]; docRepo: string; taskDir: string; planPath: string;
   phase: { number: number; title: string }; branch: string | null; verification?: PlanPhase["verification"];
 };
+/** The session name of an implementation session: `<slug>: implement p<phase>`. */
+export const sessionName = (slug: string, phase: number) => `${slug}: implement p${phase}`;
+
 export type Launch = {
   host: string; label: string; cwd: string; command: string; args: string[];
   prompt: string; attached: string[]; notes: string[];
@@ -41,7 +44,7 @@ export function sessionPrompt(
 /**
  * How to open the implementation session; pure, starts nothing. Every host opens in
  * the documentation repository (its skills load there) and attaches the phase
- * worktrees: Claude Code `claude '<prompt>' --add-dir <worktree>...`, Copilot in VS
+ * worktrees: Claude Code `claude '<prompt>' --add-dir <worktree>... --name '<slug>: implement p<n>'`, Copilot in VS
  * Code `code . --add <worktree>...` (the prompt is printed for the chat), Codex CLI
  * `codex '<prompt>' --add-dir <worktree>...` (prompt first, as for Claude Code, so a
  * multi-value --add-dir cannot take it as a directory). The runtime result of the attachment is
@@ -65,7 +68,7 @@ export function launchCommand(
   ];
   const base = { host, label: profile.label, cwd: docRepo, prompt, attached };
   if (host === "claude-code") {
-    return { ...base, command: "claude", args: [prompt, ...attached.flatMap((path) => ["--add-dir", path])], notes };
+    return { ...base, command: "claude", args: [prompt, ...attached.flatMap((path) => ["--add-dir", path]), "--name", sessionName(slug, phase.number)], notes };
   }
   if (host === "copilot-vscode") {
     return {

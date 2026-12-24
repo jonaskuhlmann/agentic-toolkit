@@ -302,6 +302,31 @@ describe("documentation repository", () => {
   });
 });
 
+describe("account", () => {
+  test("an account added by hand causes no conflict at the next setup and survives it", () => {
+    installWorkspace();
+    const path = join(target, ".agentic-toolkit/workspace.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    config.repositories[0].account = "ilc4pone84";
+    const bytes = `${JSON.stringify(config, null, 2)}\n`;
+    writeFileSync(path, bytes);
+    git(target, ["commit", "-q", "-am", "name the account"], env);
+    // Like any hand edit of a managed file, the changed record needs one approval; no conflict, no refusal of the field.
+    const flags = ["--worktree-location", "workspace", "--non-interactive", "--authorize"];
+    const preview = setup(flags);
+    assert.doesNotMatch(preview.stdout + preview.stderr, /conflict|account/i);
+    assert.match(preview.stdout, /approval required: \.agentic-toolkit\/managed\.json/);
+    assert.doesNotMatch(preview.stdout, /approval required: \.agentic-toolkit\/workspace\.json/);
+    const rerun = setupApproved(setup, flags);
+    assert.equal(rerun.status, 0, rerun.stderr + rerun.stdout);
+    assert.equal(readFileSync(path, "utf8"), bytes);
+    const again = setup(flags);
+    assert.equal(again.status, 0, again.stderr + again.stdout);
+    const status = script("status");
+    assert.equal(status.status, 0, status.stderr);
+  });
+});
+
 describe("sync", () => {
   test("fast-forwards existing clones to the remote branch", () => {
     installWorkspace();

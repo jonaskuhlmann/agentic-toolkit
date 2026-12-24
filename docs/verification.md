@@ -82,6 +82,10 @@ The suites under `test/` cover:
   lock unchanged (exit 1), reports a locked commit missing from `origin` and a
   branch mismatch, syncs repositories missing from the lock, ignores unlisted
   lock entries, stops without a valid lock, and `status` lists the lock file.
+  The optional `account` per repository: validation of the login, a
+  `workspace.json` without it keeping its bytes, merge, replace and role change
+  keeping it, and a hand-added `account` surviving the next setup without a
+  conflict.
 - `target-state.test.mjs`: classification of the setup path (missing, empty
   folder, folder with files, inside a repository, installation from the
   Primary Repository, a subfolder or a Workspace Root with one or several
@@ -139,6 +143,35 @@ The suites under `test/` cover:
   Docker Compose project of a session, played with a stand-in for docker. SIGKILL of the caller is not
   covered: Claude then runs on without a time limit. A stand-in plays the output of
   Claude Code; no network, no quota.
+- `session-hook.test.mjs`: the installed `task.ts hook` as a process with the
+  hook input on stdin. Name and entry for a slug, a unique number and a path;
+  IDE blocks before or behind the call; an ambiguous number or a closed task
+  asks and writes nothing; two steps, the same step again, another task and
+  another session; `/create-task #47`, projects and a project and task of the
+  same name; a question that only mentions a skill; a broken line, an
+  unreadable file and invalid input with exit 0; calls from a subfolder, from
+  `repos/<name>/` and from a linked worktree; the `.gitignore` rule in new and
+  existing installations and a second setup run without changes. `PreToolUse`
+  for the `Skill` tool: a pending entry whose name the next prompt sets, one
+  entry for both events, subagent calls ignored; a typed `/use-task 47` and the
+  following `task.ts use` writing once; `use --step --session`; `use` without a
+  session id, with an ambiguous number or an unknown slug ending with exit 2.
+- `task-list.test.mjs`: the installed `task.ts list` as a process with a stand-in
+  for `claude agents --json` on the PATH (no real claude). The three groups with
+  `done` and `cancelled` left out, `busy` as running and `waiting` or `idle` as
+  waiting for you, the next action per step, a session counted only for the task
+  of its last entry, sessions without a task and of other folders, a project
+  group, garbage in the output, a failing, missing, non-JSON or timed-out
+  `claude` ("Sessions unknown", tasks still listed), the missing-hook note and
+  its absence for other hosts, a broken `status.json`, arguments rejected, and
+  the workspace byte for byte the same after the call. Pull requests with a
+  complete stand-in for `gh` (no network, no real `gh`, no token): merged, open,
+  draft, closed and no PR, the exact `gh pr list` arguments, the token of the
+  repository's account in `GH_TOKEN` and no `gh auth switch`, one token fetch per
+  account and call, no `GH_TOKEN` and no token fetch without an account, an
+  account that is not logged in, a failing or timed-out `gh` ("PR unknown", the
+  list complete), repositories outside `github.com` and a repository missing
+  from `workspace.json`, done tasks not asked, and no token in any output.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh
