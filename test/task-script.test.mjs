@@ -298,8 +298,9 @@ describe("legacy frontmatter", () => {
     assert.equal(readFileSync(join(directory, "01-task.md"), "utf8"), artifact);
   });
 
-  test("a capture from the current template has no status key, so it needs --init", () => {
-    const template = readFileSync(fileURLToPath(new URL("../core/skills/create-task/references/task_template.md", import.meta.url)), "utf8");
+  test("a capture in the current format has no status key, so it needs --init", () => {
+    const skill = readFileSync(fileURLToPath(new URL("../core/skills/create-task/SKILL.md", import.meta.url)), "utf8");
+    const template = skill.match(/^```markdown\n([\s\S]*?)^```$/m)[1];
     assert.doesNotMatch(template.split("\n---\n")[0], /^status\s*:/m);
     taskDir("template-capture", template);
     const result = task("status", "template-capture");
