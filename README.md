@@ -430,6 +430,69 @@ the whole task and is written to the history. Only `own` repositories of
 `workspace.json` can be bound, and a `done` or `cancelled` task keeps its
 binding.
 
+## Session Names and Task Links
+
+For Claude Code, the installed `task.ts hook` names a session after the skill
+call that starts it and records which task the session works on. A skill call
+typed at the start of a prompt, such as `/create-plan 47`, gives the session the
+name `<task-slug>: <work-step>` (`47-sessions-zuordnen-tasks-auflisten: plan`)
+and appends one line to `.agentic-toolkit/sessions.jsonl`. The file is local and
+Git-ignored; setup adds its rule to `.gitignore` on every run. Blocks that VS
+Code puts around the prompt (`<ide_opened_file>` and the like) are ignored.
+
+| Skill | Step in the name |
+| --- | --- |
+| `create-task` | `task` |
+| `create-research-questions` | `questions` |
+| `create-research` | `research` |
+| `create-prd` | `prd` |
+| `create-design-discussion` | `design` |
+| `create-tech-design` | `tech-design` |
+| `create-test-plan` | `test-plan` |
+| `create-structure-outline` | `outline` |
+| `create-plan` | `plan` |
+| `implement-plan`, `implement-outline`, `iterate-implementation` | `implement`, with the phase: `implement p2` |
+| `run-acceptance` | `acceptance` |
+| `review-artifact-comments` | `review` |
+| `describe-pr` | `pr` |
+
+An `iterate-*` skill has the step of its `create-*` skill. Other skills change
+nothing. What follows the skill names the task:
+
+- a slug (`37-mcp-projekte`) or a path below `tasks/`;
+- a number (`47`, `#47`, `KEY-111`), which means only open tasks. When several
+  match, or none, Claude is told the candidates and asks, and nothing is
+  recorded. Without anything after the skill, or with plain text such as
+  `/iterate-plan make it shorter`, the task of the session's last entry counts;
+- a project, the name of a folder below `knowledge/projects/`. A project and a
+  task of the same name are ambiguous;
+- `/create-task #47` is named `47: task`, because the folder does not exist yet.
+  The entry counts as the task once exactly one open folder matches the number.
+
+The same step again adds no line. A different task adds a line and tells Claude
+to recommend a new session; the work is not held up. The hook never stops a
+prompt: any error ends without output and with exit code 0.
+
+Setup does not change `.claude/settings.json`. Add the hook to the one of your
+project:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/.agentic-toolkit/bin/task.ts\" hook", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The hook uses `CLAUDE_PROJECT_DIR` to find the main checkout, so a `cd` into
+another repository does not misplace the file. Copilot and Codex have no hook.
+
 ## BA Test Flow
 
 Business analysts (BAs) plan acceptance tests inside the task. In the analysis
@@ -1050,6 +1113,14 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
+- **Sessions are named and linked to their task.** `task.ts hook` is a Claude
+  Code hook for `UserPromptSubmit`: a typed skill call of the task flow sets the
+  session name `<task-slug>: <work-step>` and records the task in the local
+  `.agentic-toolkit/sessions.jsonl`. See
+  [Session Names and Task Links](#session-names-and-task-links) for the entry
+  to add to `.claude/settings.json`.
+- **Setup ignores `.agentic-toolkit/sessions.jsonl`.** Every setup checks the
+  rule, so an update proposes it as a `.gitignore` diff that needs approval.
 - **Deleted old scripts no longer stop an update.** A managed file that
   the toolkit no longer ships and that is already gone, such as one of the three
   `.mjs` scripts of 1.5.0, is dropped from `managed.json` instead of stopping

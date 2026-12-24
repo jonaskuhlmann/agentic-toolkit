@@ -173,7 +173,7 @@ test("existing .gitignore diff requires approval before personal settings", () =
 
   const approved = invoke([root], `copilot-vscode\n${WORKTREE_DEFAULTS}y\ny\n`);
   assert.equal(approved.status, 0, approved.stderr + approved.stdout);
-  assert.equal(readFileSync(ignorePath, "utf8"), "build/\n.agentic-toolkit/local.json\n");
+  assert.equal(readFileSync(ignorePath, "utf8"), "build/\n.agentic-toolkit/local.json\n.agentic-toolkit/sessions.jsonl\n");
   assert.ok(existsSync(join(root, ".agentic-toolkit/local.json")));
 });
 

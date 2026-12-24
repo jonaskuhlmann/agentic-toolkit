@@ -139,6 +139,15 @@ The suites under `test/` cover:
   Docker Compose project of a session, played with a stand-in for docker. SIGKILL of the caller is not
   covered: Claude then runs on without a time limit. A stand-in plays the output of
   Claude Code; no network, no quota.
+- `session-hook.test.mjs`: the installed `task.ts hook` as a process with the
+  hook input on stdin. Name and entry for a slug, a unique number and a path;
+  IDE blocks before or behind the call; an ambiguous number or a closed task
+  asks and writes nothing; two steps, the same step again, another task and
+  another session; `/create-task #47`, projects and a project and task of the
+  same name; a question that only mentions a skill; a broken line, an
+  unreadable file and invalid input with exit 0; calls from a subfolder, from
+  `repos/<name>/` and from a linked worktree; the `.gitignore` rule in new and
+  existing installations and a second setup run without changes.
 - `script-size.test.mjs`: no script in `bin/`, `lib/` or `core/bin/` has more
   than 500 lines, without exceptions.
 - `bunx-setup.test.mjs`: `bunx agentic-toolkit@file:<folder>` setup in a fresh

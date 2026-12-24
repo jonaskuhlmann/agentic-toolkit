@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { DEFAULT_INDEX_FILE, trackedRootLayoutMessage, trackedRootLayoutPaths } from "../../core/bin/workspace.ts";
 import { checkIgnore, isTracked } from "../git.ts";
+import { SESSIONS_PATH } from "../../core/bin/task/session-map.ts";
 import { LOCAL_PATH } from "../state/paths.ts";
 import { CliError } from "./errors.ts";
 
@@ -16,12 +17,14 @@ const rootLayoutIgnores = (indexFile: string): { probe: string; rule: string }[]
 ];
 
 /**
- * Return new .gitignore bytes that ignore local settings (and, in the root layout, the
- * workspace folders and the index), or null when everything is already ignored.
+ * Return new .gitignore bytes that ignore local settings and the session map (and, in the
+ * root layout, the workspace folders and the index), or null when everything is already
+ * ignored.
  */
 export function ensureIgnores(
   root: string,
-  { local = true, rootLayout = false, indexFile = DEFAULT_INDEX_FILE }: { local?: boolean; rootLayout?: boolean; indexFile?: string } = {},
+  { local = true, rootLayout = false, indexFile = DEFAULT_INDEX_FILE, sessions = true }:
+  { local?: boolean; rootLayout?: boolean; indexFile?: string; sessions?: boolean } = {},
 ): Buffer | null {
   if (local && isTracked(root, LOCAL_PATH)) {
     throw new CliError("local settings path is tracked; refusing to write personal preferences");
@@ -32,6 +35,7 @@ export function ensureIgnores(
   }
   const wanted: { rule: string; local?: boolean }[] = [];
   if (local && !checkIgnore(root, LOCAL_PATH, { noIndex: true })) wanted.push({ rule: LOCAL_PATH, local: true });
+  if (sessions && !checkIgnore(root, SESSIONS_PATH, { noIndex: true })) wanted.push({ rule: SESSIONS_PATH });
   if (rootLayout) {
     for (const item of rootLayoutIgnores(indexFile)) if (!checkIgnore(root, item.probe, { noIndex: true })) wanted.push(item);
   }

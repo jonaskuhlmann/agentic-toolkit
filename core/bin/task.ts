@@ -9,6 +9,7 @@
 //        bun .agentic-toolkit/bin/task.ts bind <slug> [<repository>] [--branch <branch>] [--rebind]
 //        bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 //        bun .agentic-toolkit/bin/task.ts start <slug> [--phase <n>] [--print]
+//        bun .agentic-toolkit/bin/task.ts hook          (Claude Code hook; reads JSON on stdin)
 
 import { parseArgs } from "node:util";
 
@@ -19,6 +20,7 @@ import { bind, bindMirrors, prepareBind } from "./task/bind.ts";
 import type { PreparedBind } from "./task/bind.ts";
 import { runCheck } from "./task/check-run.ts";
 import { TaskUsageError } from "./task/errors.ts";
+import { runHookCommand } from "./task/session-hook.ts";
 import { runStart } from "./task/start.ts";
 import { changeStatus } from "./task/status-command.ts";
 import type { StatusChange } from "./task/status-command.ts";
@@ -30,6 +32,9 @@ export { CHECK_EXIT, runCheck } from "./task/check-run.ts";
 export { TaskError } from "./task/errors.ts";
 export { launchCommand, launchLine } from "./task/launch.ts";
 export { latestPlan, parsePlanPhases, selectPhase } from "./task/plan-phases.ts";
+export { parsePrompt } from "./task/session-call.ts";
+export { runHook } from "./task/session-hook.ts";
+export { resolveTarget } from "./task/session-task.ts";
 export { runStart } from "./task/start.ts";
 export { LIFECYCLE, STATES, localDate, transition, validateStatus } from "./task/status.ts";
 
@@ -37,7 +42,8 @@ const USAGE =
   "usage: task.ts status <slug> [--init] [--state <state>] [--responsible <name>] [--assignees <a,b>]\n" +
   "       task.ts bind <slug> [<repository>] [--branch <branch>] [--rebind]\n" +
   "       task.ts check <slug> [--fix]\n" +
-  "       task.ts start <slug> [--phase <n>] [--print]\n";
+  "       task.ts start <slug> [--phase <n>] [--print]\n" +
+  "       task.ts hook\n";
 
 export const COMMANDS = ["status", "bind", "check", "start"] as const;
 
@@ -159,6 +165,8 @@ export function execute(planned: Command, { out = (text) => process.stdout.write
 }
 
 export async function main(argv = process.argv.slice(2), cwd = process.cwd()) {
+  // The hook has its own way out: exit 2 would drop the person's input or block a skill.
+  if (argv[0] === "hook") return runHookCommand();
   try {
     const planned = plan(argv, cwd);
     if (planned.help) {
