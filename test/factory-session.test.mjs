@@ -148,6 +148,24 @@ describe("runSession", () => {
     await failed([...lines(result({ result: "All done.", terminal_reason: "max_turns" })), { exit: 1 }], "claude ended with exit 1 after its result");
   });
 
+  test("programs that use logins outside the environment fail by any spelling", needsProc, async () => {
+    const out = join(root, "programs.txt");
+    const names = ["ssh", "scp", "sftp", "ssh-add", "keyctl"];
+    const calls = [];
+    const outcome = await runSession(request(), {
+      env: { PATH: process.env.PATH },
+      spawn: (command, args, options) => {
+        calls.push(options.env);
+        return nodeSpawn("sh", ["-c", `for p in ${names.join(" ")}; do $p -V; echo "$p $?"; done > "${out}" 2>&1`], options);
+      },
+    });
+    assert.equal(outcome.outcome, "session_failed");
+    const text = readFileSync(out, "utf8");
+    for (const name of names) assert.match(text, new RegExp(`${name} is not available in a session without a person\n${name} 1\n`));
+    assert.ok(calls[0].PATH.endsWith(process.env.PATH), "the rest of PATH stays");
+    assert.equal(existsSync(calls[0].PATH.split(":")[0]), false, "temporary folder removed");
+  });
+
   test("the time limit ends the session and a detached process", needsProc, async () => {
     const pidFile = join(root, "timeout.pid");
     const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, quotaWaitMinutes: 300 } }), {

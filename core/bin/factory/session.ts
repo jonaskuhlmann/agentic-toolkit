@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { errorMessage } from "../shared/errors.ts";
+import { writeBlockedPrograms } from "./blocked-programs.ts";
 import { SESSION_VARIABLE, checkRequest, sessionCommand, settingsPath } from "./command.ts";
 import type { Env, SessionCommand, SessionRequest } from "./command.ts";
 import { denyListProblem } from "./deny-list.ts";
@@ -112,8 +113,8 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
   const logFile = openSync(request.log, "a", 0o600);
   const logLine = (line: string) => writeSync(logFile, `${line}\n`);
   const note = (values: Record<string, unknown>) => logLine(JSON.stringify({ type: "factory", at: new Date().toISOString(), ...values }));
-  const ghConfigDir = mkdtempSync(join(tmpdir(), "factory-gh-"));
-  const removeFolder = () => rmSync(ghConfigDir, { recursive: true, force: true });
+  const folder = mkdtempSync(join(tmpdir(), "factory-"));
+  const removeFolder = () => rmSync(folder, { recursive: true, force: true });
   let leave = () => {};
   try {
     const problem = denyListProblem(settingsPath(request));
@@ -123,8 +124,12 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     }
     const signal = stoppedBy();
     if (signal) return finish({ outcome: "session_failed", reason: `stopped by ${signal}` });
+    const ghConfigDir = join(folder, "gh");
+    const blockedDir = join(folder, "bin");
+    mkdirSync(ghConfigDir);
+    writeBlockedPrograms(blockedDir);
     const sessionKey = randomUUID();
-    const command = sessionCommand(request, { env, sessionKey, ghConfigDir, ...(claude && { claude }) });
+    const command = sessionCommand(request, { env, sessionKey, ghConfigDir, blockedDir, ...(claude && { claude }) });
     note({ event: "start", command: command.command, args: command.args, cwd: command.cwd, ports: command.env.FACTORY_PORTS });
     const { ending, expired, stopped, time, stderr } = await runClaude(command, `${SESSION_VARIABLE}=${sessionKey}`);
     const result = finish(stopped

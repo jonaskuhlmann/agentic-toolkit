@@ -1,7 +1,7 @@
 // The claude call of a session as a pure function: arguments, environment, ports.
 // Starts nothing; session.ts does.
 
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 import { FactoryError } from "./errors.ts";
 
@@ -28,7 +28,7 @@ export type SessionRequest = {
 };
 
 export type SessionCommand = { command: string; args: string[]; cwd: string; env: Record<string, string> };
-export type CommandContext = { env: Env; sessionKey: string; ghConfigDir: string; claude?: string };
+export type CommandContext = { env: Env; sessionKey: string; ghConfigDir: string; blockedDir: string; claude?: string };
 
 /** Marks every process of a session, so that detached ones are found again. */
 export const SESSION_VARIABLE = "FACTORY_SESSION";
@@ -59,12 +59,13 @@ export function checkRequest({ prompt, slot, limits }: SessionRequest) {
   }
 }
 
-function sessionEnv({ slot, limits, claudeToken }: SessionRequest, { env, sessionKey, ghConfigDir }: CommandContext) {
+function sessionEnv({ slot, limits, claudeToken }: SessionRequest, { env, sessionKey, ghConfigDir, blockedDir }: CommandContext) {
   const passed = Object.entries(env).filter((entry): entry is [string, string] =>
     entry[1] !== undefined && (PASSED.has(entry[0]) || entry[0].startsWith("LC_")));
   const port = PORT_BASE + PORTS_PER_SLOT * slot;
   return {
     ...Object.fromEntries(passed),
+    PATH: [blockedDir, env.PATH].filter(Boolean).join(delimiter),
     PORT: String(port),
     FACTORY_PORTS: `${port}-${port + PORTS_PER_SLOT - 1}`,
     CLAUDE_CODE_RETRY_WATCHDOG: "1",

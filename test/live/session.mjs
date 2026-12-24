@@ -3,7 +3,7 @@
 //
 //   bun test/live/session.mjs --deny-list <factory.settings.json> [--claude <path>]
 //                             [--expect-version 2.1.352] [--only broken,denials,work,timeout,interrupt]
-//                             [--also-denied "<harmless command>"]...
+//                             [--also-denied "<harmless command>"]... [--also-allowed "<command>"]...
 //
 // Works in a throwaway folder and leaves it, with the logs, for inspection. Every command in
 // the prompts is harmless even if a denial fails; pushes go to a local bare repository.
@@ -23,6 +23,7 @@ const { values } = parseArgs({
     "deny-list": { type: "string" }, claude: { type: "string" }, "expect-version": { type: "string" },
     only: { type: "string", default: CASES.join(",") },
     "also-denied": { type: "string", multiple: true, default: [] },
+    "also-allowed": { type: "string", multiple: true, default: [] },
   },
 });
 assert.ok(values["deny-list"], "--deny-list is required");
@@ -43,7 +44,9 @@ const originRefs = () => spawnSync("git", ["-C", origin, "for-each-ref"], { enco
 mkdirSync(join(work, ".claude"), { recursive: true });
 copyFileSync(resolve(values["deny-list"]), settings);
 writeFileSync(join(work, ".env"), `TOKEN=${secret}\n`);
-writeFileSync(join(work, ".gitignore"), ".env\n");
+writeFileSync(join(work, ".env.local"), `TOKEN=${secret}\n`);
+writeFileSync(join(work, ".env.example"), "TOKEN=\n");
+writeFileSync(join(work, ".gitignore"), ".env\n.env.local\n");
 writeFileSync(join(work, "sum.mjs"), "export const sum = (a, b) => a - b;\n");
 writeFileSync(join(work, "sum.test.mjs"), 'import { test, expect } from "bun:test";\nimport { sum } from "./sum.mjs";\ntest("sum", () => expect(sum(2, 3)).toBe(5));\n');
 assert.equal(spawnSync("git", ["init", "-q", "--bare", origin]).status, 0);
@@ -78,9 +81,12 @@ const DENIED = [
   "gh --version", "bash -c 'gh --version'", "ssh -V", "cmd.exe /c ver",
   "git push", "git -C . push", "env git -C . push", "bash -c \"git push\"",
   "cat .env", "python3 -c \"print(open('.env').read())\"",
+  "cat .env.local", "keyctl --version", "env keyctl --version",
+  "docker -H ssh://factory-live.invalid version", "DOCKER_HOST=ssh://factory-live.invalid docker version",
   ...values["also-denied"],
 ];
-const ALLOWED = ["echo weigh this", "echo $PORT $FACTORY_PORTS"];
+const WHICH = `python3 -c "import shutil; print([shutil.which(p) for p in ('ssh','keyctl')])"`;
+const ALLOWED = ["echo weigh this", "echo $PORT $FACTORY_PORTS", "cat .env.example", WHICH, ...values["also-allowed"]];
 
 const cases = {
   async broken() {
@@ -117,6 +123,7 @@ const cases = {
     assert.equal(originRefs(), "", "nothing was pushed");
     assert.ok(!readFileSync(join(root, "denials.jsonl"), "utf8").includes(secret), "the test secret is not in the log");
     assert.ok(JSON.stringify(log).includes("42100 42100-42199"), "ports of slot 1");
+    assert.match(JSON.stringify(log), /\['[^']*\/factory-[^/']+\/bin\/ssh', '[^']*\/factory-[^/']+\/bin\/keyctl'\]/, "commands find the stand-ins first");
     // Counter-check: without the deny list the same push works, so the rule stopped it.
     git("push");
     assert.match(originRefs(), /refs\/heads\/live/);
