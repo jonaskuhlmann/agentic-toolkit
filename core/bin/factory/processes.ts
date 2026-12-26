@@ -6,6 +6,7 @@
 import type { ChildProcess } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 
+import { SESSION_VARIABLE } from "./command.ts";
 import type { Clock } from "./time-limit.ts";
 
 const CLAUDE_GRACE_MS = 10_000;
@@ -27,8 +28,11 @@ function signalPid(pid: number, signal: NodeJS.Signals) {
   }
 }
 
-/** Pids whose environment holds the entry, for example "FACTORY_SESSION=<key>". */
-export function findProcesses(entry: string): number[] {
+/** The NUL-separated entries of /proc/<pid>/<file>. */
+const procEntries = (pid: string, file: "environ" | "cmdline") => readFileSync(`/proc/${pid}/${file}`, "utf8").split("\0");
+
+/** Pids of the processes that match; one that cannot be read does not. */
+function matchingPids(matches: (pid: string) => boolean): number[] {
   let pids: string[];
   try {
     pids = readdirSync("/proc").filter((name) => /^\d+$/.test(name));
@@ -37,11 +41,26 @@ export function findProcesses(entry: string): number[] {
   }
   return pids.filter((pid) => {
     try {
-      return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(entry);
+      return matches(pid);
     } catch {
       return false; // ended meanwhile, or another user's process
     }
   }).map(Number);
+}
+
+/** Pids whose environment holds the entry, for example "FACTORY_SESSION=<key>". */
+export function findProcesses(entry: string): number[] {
+  return matchingPids((pid) => procEntries(pid, "environ").includes(entry));
+}
+
+/**
+ * Pids of running sessions whose --name starts with the prefix. The arguments tell Claude
+ * from what it starts: its children inherit the environment only.
+ */
+export function findSessions(namePrefix: string): number[] {
+  return matchingPids((pid) =>
+    procEntries(pid, "cmdline").some((arg, index, args) => arg === "--name" && !!args[index + 1]?.startsWith(namePrefix))
+    && procEntries(pid, "environ").some((entry) => entry.startsWith(`${SESSION_VARIABLE}=`)));
 }
 
 /** End Claude and the rest at once, without waiting: for the exit event of the caller. */

@@ -2,7 +2,7 @@
 // from starting, and the session it asks for. A shell script named claude, first on a PATH
 // without the real one, plays fake-claude; the time limit is tested in-process.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -272,6 +272,72 @@ describe("task.ts run: a run that does not start", { skip: process.platform === 
     } finally {
       spawnSync("mv", [moved, code()]);
     }
+  });
+});
+
+describe("task.ts run: a second run", { skip: !existsSync("/proc/self/cmdline") }, () => {
+  /**
+   * Run the body while processes wait that look like these: the name stands in the arguments,
+   * null leaves it out; marked: FACTORY_SESSION is in the environment. All are ended again.
+   */
+  async function beside(standIns, body) {
+    const children = [];
+    try {
+      for (const { name, marked = true } of standIns) {
+        const { FACTORY_SESSION: _, ...plain } = env;
+        const child = spawn(process.execPath, [
+          FAKE, JSON.stringify([{ text: "ready" }, { sleep: 60_000 }]), ...(name ? ["--name", name] : []),
+        ], { env: marked ? { ...plain, FACTORY_SESSION: "stand-in" } : plain, stdio: ["ignore", "pipe", "inherit"] });
+        const exited = new Promise((done) => { child.once("exit", done); });
+        children.push({ child, exited });
+        await new Promise((done, fail) => {
+          child.stdout.once("data", done);
+          child.once("error", fail);
+          child.once("exit", () => fail(new Error("the stand-in ended early")));
+        });
+      }
+      await body(children.map(({ child }) => child.pid));
+    } finally {
+      for (const { child } of children) child.kill("SIGKILL");
+      await Promise.all(children.map(({ exited }) => exited));
+    }
+  }
+
+  test("a running session of the task stops the run and is named with its PID", async () => {
+    mkdirSync(join(ws.docs, ".agentic-toolkit"), { recursive: true });
+    writeFileSync(sessionsPath(), '{"session":"earlier"}\n');
+    const status = readFileSync(statusPath(), "utf8");
+    // The session has changed the worktree: the running session is named, not the changes.
+    writeFileSync(join(code(), "left.txt"), "x\n");
+    for (const [name, args] of [[`${SLUG}: implement p1`, ["--phase", "2"]], [`${SLUG}: implement`, []]]) {
+      await beside([{ name }], ([pid]) => {
+        const done = run([], ...args);
+        assert.equal(done.status, 2, done.stderr + done.stdout);
+        assert.match(done.stderr, new RegExp(`already has a running session \\(PID ${pid}\\); end it with: kill ${pid}$`, "m"));
+        assert.equal(claudeArgs(), null, "claude is not started");
+        assert.equal(readFileSync(statusPath(), "utf8"), status);
+        assert.equal(readFileSync(sessionsPath(), "utf8"), '{"session":"earlier"}\n');
+      });
+    }
+  });
+
+  test("another task, a similar slug, no mark or no name do not stop the run", async () => {
+    await beside([
+      { name: "other-task: implement" },
+      { name: `${SLUG}-2: implement p1` },
+      { name: `${SLUG}: implement p1`, marked: false },
+      // What a session starts inherits the mark, but not the arguments; so does this run.
+      { name: null },
+    ], () => {
+      const before = env;
+      env = { ...env, FACTORY_SESSION: "surrounding" };
+      try {
+        outcome([answer("failed", "no")], "check_failed");
+      } finally {
+        env = before;
+      }
+      assert.notEqual(claudeArgs(), null);
+    });
   });
 });
 

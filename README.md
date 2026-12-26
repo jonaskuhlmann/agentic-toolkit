@@ -1136,9 +1136,15 @@ itself. A passed phase gets one commit per repository, a section in
 unchecked. A phase that does not pass stays open with its changes uncommitted,
 and no further phase starts. Without those words the skills wait for you as before.
 
-The run does not start, and ends with exit 2, when the sync check blocks, the
-phase named with `--phase` already carries ✅, no phase is open or one of the
-worktrees has uncommitted changes. Otherwise
+The run does not start, and ends with exit 2, when the sync check blocks, a
+session of an earlier run of the task is still running, the phase named with
+`--phase` already carries ✅, no phase is open or one of the worktrees has
+uncommitted changes. A running session is named with its PID and the `kill`
+command that ends it; this also finds the session a killed script left behind.
+It is found on Linux only, through `/proc`: a `claude` process that carries the
+mark of an unattended session and a session name `<slug>: …`. A session from
+`task.ts start` does not count, and two runs started in the same moment may miss
+each other. Otherwise
 the state moves to `implementing`, the session is linked to the task in
 `sessions.jsonl` and the run ends with one of five outcomes:
 
@@ -1311,6 +1317,8 @@ terminals, Windows consoles and macOS is untested.
   or for one with `--phase`, and reports `passed`, `check_failed`,
   `session_failed`, `timeout` or `quota`. A session ends after 120 minutes
   without a new ✅ or 30 minutes without output, waits for quota not counted.
+  On Linux a run does not start while a session of an earlier run of the task is
+  still running.
   Setup now installs `.agentic-toolkit/bin/factory/` with `task.ts`.
 - **`implement-plan` and `implement-outline` work without a person.** With
   `unattended run` in the prompt a new role, `tester-agent`, tests what the

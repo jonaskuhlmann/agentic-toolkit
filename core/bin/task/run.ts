@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { findSessions } from "../factory/processes.ts";
 import { runSession } from "../factory/session.ts";
 import type { SessionDeps, SessionInfo, SessionResult } from "../factory/session.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -173,6 +174,12 @@ export async function runImplement(cwd: string, slug: string, options: RunOption
   const { slot = 1, sessionMinutes = 120, idleMinutes = 30, quotaWaitMinutes = 300 } = options;
   if (!SLUG.test(slug)) throw new TaskUsageError("task slug must be lowercase kebab-case using letters and digits, optionally led by a Jira issue key (KEY-111-short-title)");
   if (await runCheck(cwd, slug, { out }) === CHECK_EXIT.block) throw new TaskError("stopped by the check; nothing was started");
+  // Before the documents and worktrees are judged: a running session is changing them.
+  // Two runs started in the same moment may still miss each other.
+  const running = findSessions(`${slug}: `);
+  if (running.length) {
+    throw new TaskError(`tasks/${slug} already has a running session (PID ${running.join(", ")}); end it with: kill ${running.join(" ")}`);
+  }
   const { root, main, taskDirectory, document, worktrees, phases, only } =
     options.phase === undefined ? await openPhases(cwd, slug) : await onePhase(cwd, slug, options.phase);
   const file = `tasks/${slug}/${document.name}`;
