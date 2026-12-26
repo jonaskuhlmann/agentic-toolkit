@@ -1,6 +1,7 @@
 // runSession against a stand-in for claude: no network, no quota, no real Claude.
 import assert from "node:assert/strict";
 import { spawn as nodeSpawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -294,11 +295,12 @@ describe("processes", () => {
   });
 
   test("only processes of the own session are found and ended", needsProc, async () => {
-    const own = start([{ ignoreTerm: true }, { text: "ready" }, { sleep: 60_000 }], "own-test");
-    const other = start([{ text: "ready" }, { sleep: 60_000 }], "own-test-2");
+    const key = `own-test-${randomUUID()}`; // a run in another worktree looks at the same processes
+    const own = start([{ ignoreTerm: true }, { text: "ready" }, { sleep: 60_000 }], key);
+    const other = start([{ text: "ready" }, { sleep: 60_000 }], `${key}-2`);
     await Promise.all([own, other].map((child) => new Promise((done) => { child.stdout.once("data", done); })));
-    assert.deepEqual(findProcesses("FACTORY_SESSION=own-test"), [own.pid]);
-    assert.deepEqual(await endRest("FACTORY_SESSION=own-test", systemClock, 200), []);
+    assert.deepEqual(findProcesses(`FACTORY_SESSION=${key}`), [own.pid]);
+    assert.deepEqual(await endRest(`FACTORY_SESSION=${key}`, systemClock, 200), []);
     assert.equal(alive(other.pid), true);
     other.kill("SIGKILL");
   });
@@ -329,6 +331,21 @@ describe("containers", () => {
     ]);
     await runSession(request(), { env: docker.env, spawn: fake(lines(result()), started) });
     assert.notEqual(started[1].options.env.COMPOSE_PROJECT_NAME, project, "every session has its own");
+  });
+
+  test("no timer is left behind that would keep the caller alive", async () => {
+    const pending = new Set();
+    const clock = {
+      now: systemClock.now,
+      after(ms, fn) {
+        const cancel = systemClock.after(ms, () => { pending.delete(cancel); fn(); });
+        pending.add(cancel);
+        return () => { pending.delete(cancel); cancel(); };
+      },
+    };
+    const outcome = await runSession(request(), { clock, env: fakeDocker().env, spawn: fake(lines(result())) });
+    assert.equal(outcome.outcome, "finished", outcome.reason);
+    assert.equal(pending.size, 0);
   });
 
   test("a failing Docker is noted and does not change the outcome", needsProc, async () => {

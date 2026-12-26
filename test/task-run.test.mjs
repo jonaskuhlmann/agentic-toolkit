@@ -3,6 +3,7 @@
 // without the real one, plays fake-claude; the time limit is tested in-process.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -14,7 +15,9 @@ import { setupTaskWorkspace } from "./fixtures/task-workspace.mjs";
 import { git } from "./fixtures/workspace-repos.mjs";
 
 const FAKE = fileURLToPath(new URL("fixtures/fake-claude.mjs", import.meta.url));
-const SLUG = "order-export";
+// findSessions looks at every process of the machine: a run in another worktree at the same
+// time must not find the stand-ins of this one.
+const SLUG = `order-export-${randomUUID().slice(0, 8)}`;
 const PLAN_NAME = "05-plan-order-export.md";
 const OUTLINE_NAME = "04-structure-outline-order-export.md";
 const PLAN = `# Plan
@@ -131,8 +134,8 @@ describe("task.ts run: the session", { skip: process.platform === "win32" }, () 
   test("without --json a person reads the report and the outcome", () => {
     const done = run([...commit(), mark(), answer("passed")], "--phase", "1");
     assert.equal(done.status, 0, done.stderr + done.stdout);
-    assert.match(done.stdout, /^task run: order-export, phase 1 "Export endpoint" of 05-plan-order-export\.md$/m);
-    assert.match(done.stdout, /^task run: order-export: passed, phases done: 1$/m);
+    assert.match(done.stdout, new RegExp(`^task run: ${SLUG}, phase 1 "Export endpoint" of 05-plan-order-export\\.md$`, "m"));
+    assert.match(done.stdout, new RegExp(`^task run: ${SLUG}: passed, phases done: 1$`, "m"));
   });
 
   test("a red check command and a tester that stays unsatisfied leave the phase open", () => {
@@ -208,9 +211,9 @@ describe("task.ts run: all open phases", { skip: process.platform === "win32" },
   test("a person reads which phases run and which are done", () => {
     const done = run([mark(), answer("failed", "Phase 2: npm test fails.")]);
     assert.equal(done.status, 1, done.stderr + done.stdout);
-    assert.match(done.stdout, /^task run: order-export, phases 1, 2 of 05-plan-order-export\.md$/m);
+    assert.match(done.stdout, new RegExp(`^task run: ${SLUG}, phases 1, 2 of 05-plan-order-export\\.md$`, "m"));
     assert.match(done.stdout, /^ {2}phase 1 done$/m);
-    assert.match(done.stdout, /^task run: order-export: check_failed, phases done: 1$/m);
+    assert.match(done.stdout, new RegExp(`^task run: ${SLUG}: check_failed, phases done: 1$`, "m"));
   });
 
   test("a failed second phase keeps the first; passed needs every open phase marked", () => {
