@@ -267,7 +267,12 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     const problem = ending.error ? null : await removeContainers(childEnv);
     if (problem) note({ event: "containers_left", project: childEnv.COMPOSE_PROJECT_NAME, reason: problem });
     // Read what is still in the pipe, but do not wait for a process that holds it open.
-    if (!ending.error) await Promise.race([closed, new Promise<void>((done) => { clock.after(OUTPUT_GRACE_MS, done); })]);
+    if (!ending.error) {
+      let cancel = () => {};
+      const grace = new Promise<void>((done) => { cancel = clock.after(OUTPUT_GRACE_MS, done); });
+      await Promise.race([closed, grace]);
+      cancel(); // a timer left behind would keep the caller alive
+    }
     child.stdout?.destroy();
     child.stderr?.destroy();
     // Nothing of the session runs any more: a check mark set just before the end counts.

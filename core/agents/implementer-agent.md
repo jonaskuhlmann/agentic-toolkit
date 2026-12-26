@@ -81,6 +81,12 @@ If you encounter a mismatch:
 After implementing a phase:
 
 - Run the success criteria checks using actual repository commands, not assumed build targets
+- Of the tests, run only the test files that this phase or correction adds,
+  changes or affects
+- Do not run the whole suite (the command that runs every test of a repository),
+  even if a checkbox or a `Verification:` entry names it. Leave that checkbox
+  open and name it in your report: the session that called you runs the whole
+  suite once before the commit
 - Fix any issues before proceeding
 - Update your progress in both the plan and your todos
 - Check off completed items in the plan file itself using the host edit capability
@@ -101,6 +107,17 @@ After implementing a phase:
 If instructed to execute multiple phases consecutively, skip the pause until the last phase. Otherwise, assume you are just doing one phase.
 
 do not check off items in the manual testing steps until confirmed by the user.
+
+### Checking a Test With a Deliberate Fault
+
+You may check that a new or changed test fails when the code is wrong, at most
+once for each test:
+
+- Build the fault into a copy outside the worktree, never into the worktree: a
+  session that ends early would leave broken code there.
+- Run only this one test, by file and name, not its whole file.
+- Report the fault, the command and the output that shows the test failing.
+- Repeat it only after the test or the code it tests has changed.
 
 ## If You Get Stuck
 

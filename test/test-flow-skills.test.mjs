@@ -499,6 +499,15 @@ describe("unattended run", () => {
     assert.ok(flat().includes("`Verification:` list and every automated checkbox yourself"), "own checks");
   });
 
+  test("the whole suite comes last, once for each commit, and a red one can be corrected", () => {
+    for (const rule of [
+      "comes last, only when the `tester-agent` reports no `failed` checkbox and every other command is green",
+      "Run it once for each commit",
+      "A red command counts as a `failed` checkbox: go back to step 4 while a round is left",
+      "pass on what the `implementer-agent` reported about checks with a deliberate fault",
+    ]) assert.ok(flat().includes(rule), rule);
+  });
+
   test("commit, then test protocol, then check mark", () => {
     const positions = ["6. Commit the code", "7. Write the test protocol", "8. Only for a passed phase"]
       .map((step) => flat().indexOf(step));
@@ -516,5 +525,38 @@ describe("unattended run", () => {
     assert.equal(read("implement-outline", path), read("implement-plan", path));
     const headings = [...read("implement-plan", path).matchAll(/^(#{2,3}) (.+)$/gm)].map((match) => `${match[1]} ${match[2]}`);
     assert.deepEqual(headings, ["## Phase [N]: [Phase Title]", "### Checked by the agent", "### Open for you", "### Deviations from the plan"]);
+  });
+});
+
+// Test runs cost most of the time of a phase: the implementer runs the files of its phase,
+// the main session the whole suite once before the commit.
+describe("no test run twice", () => {
+  const flat = (...parts) => readFileSync(join(TOOLKIT, "core", ...parts), "utf8").replace(/\s+/g, " ");
+  const includesAll = (text, rules) => { for (const rule of rules) assert.ok(text.includes(rule), rule); };
+
+  test("the implementer runs the test files of its phase and leaves the whole suite to its caller", () => {
+    includesAll(flat("agents", "implementer-agent.md"), [
+      "run only the test files that this phase or correction adds, changes or affects",
+      "Do not run the whole suite",
+      "the session that called you runs the whole suite once before the commit",
+    ]);
+  });
+
+  test("the main session runs the whole suite once, after the test files of the phase are green", () => {
+    for (const name of ["implement-plan", "implement-outline"]) {
+      includesAll(flat("skills", name, "SKILL.md"), ["are green, run the whole suite once", "Do not repeat it before the commit unless the code has changed since"]);
+    }
+    includesAll(flat("skills", "iterate-implementation", "SKILL.md"), ["the test files of the fix; when they are green, run the whole suite after all phases done"]);
+  });
+
+  test("a test is checked with a deliberate fault at most once, outside the worktree, and the tester reads the evidence", () => {
+    includesAll(flat("agents", "implementer-agent.md"), [
+      "at most once for each test",
+      "into a copy outside the worktree, never into the worktree",
+      "Run only this one test, by file and name",
+      "Report the fault, the command and the output",
+      "only after the test or the code it tests has changed",
+    ]);
+    includesAll(flat("agents", "tester-agent.md"), ["Do not run the whole suite", "Do not repeat a check with a deliberate fault. Read the evidence"]);
   });
 });

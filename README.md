@@ -1347,6 +1347,13 @@ terminals, Windows consoles and macOS is untested.
   outside `task.ts run`.
 - **`task.ts start` and `run` also read structure outlines.** A task without a
   plan opens its latest outline with `/implement-outline`.
+- **`task.ts run` ends 2 seconds earlier.** A timer that was no longer needed
+  kept it alive after the session had ended.
+- **Test runs are no longer repeated.** The `implementer-agent` runs the test
+  files of its phase, the main session the whole suite once before the commit.
+  `iterate-implementation` runs the test files of the fix, and the whole suite
+  after all phases are done. A test is checked with a deliberate fault at most
+  once, in a copy outside the worktree, and the `tester-agent` reads the evidence.
 - **New skills `okf-generate` and `okf-consume`.** Every setup installs them on
   all hosts: one writes knowledge into an
   [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
@@ -1493,10 +1500,12 @@ New:
 From the root of the source repository:
 
 ```text
-bun test --timeout 60000
+bun run test
 ```
 
-It runs the `node:test` suites with Bun. Releasing to a customer is a separate,
+It runs every `node:test` file with Bun in a process of its own, at most 8 at a
+time; `TEST_JOBS` sets another number, and paths after the command run only
+these files. Releasing to a customer is a separate,
 explicitly approved step. Checks and their limits are listed in
 `docs/verification.md`.
 

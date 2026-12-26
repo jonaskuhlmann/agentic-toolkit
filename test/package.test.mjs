@@ -14,7 +14,7 @@ test("package.json declares identity, engines and no dependencies", () => {
   assert.equal(PACKAGE.license, "Apache-2.0");
   assert.match(PACKAGE.repository?.url ?? "", /github\.com\/[^/]+\/agentic-toolkit\.git$/);
   assert.deepEqual(PACKAGE.engines, { bun: ">=1.3.3" });
-  assert.deepEqual(PACKAGE.scripts, { test: "bun test --timeout 60000" });
+  assert.deepEqual(PACKAGE.scripts, { test: "bun test/run-files.mjs" });
   assert.match(PACKAGE.version, /^\d+\.\d+\.\d+$/);
   assert.deepEqual(PACKAGE.bin, { "agentic-toolkit": "bin/agentic-toolkit.ts" });
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies"]) {
