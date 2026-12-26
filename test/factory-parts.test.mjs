@@ -14,11 +14,11 @@ import { apiRetry, assistant, bash, denied, init, rateLimit } from "./fixtures/s
 
 const request = (extra = {}) => ({
   prompt: "do it", cwd: "/docs", worktrees: ["/w/a", "/w/b"], slot: 1,
-  limits: { sessionMinutes: 1, quotaWaitMinutes: 300 }, log: "/logs/1.jsonl", ...extra,
+  limits: { sessionMinutes: 1, idleMinutes: 30, quotaWaitMinutes: 300 }, log: "/logs/1.jsonl", ...extra,
 });
 
 describe("command", () => {
-  const context = { env: {}, sessionKey: "key", ghConfigDir: "/empty", blockedDir: "/blocked" };
+  const context = { env: {}, sessionKey: "key", ghConfigDir: "/empty", blockedDir: "/blocked", rules: "the rules" };
 
   test("arguments: prompt before --add-dir, absolute settings path", () => {
     const { command, args, cwd } = sessionCommand(request({ agent: "reviewer", schema: { type: "object" } }), context);
@@ -27,8 +27,15 @@ describe("command", () => {
     assert.deepEqual(args, [
       "-p", "do it", "--permission-mode", "auto", "--permission-prompts", "none",
       "--settings", "/docs/.claude/factory.settings.json", "--strict-mcp-config", "--output-format", "stream-json", "--verbose",
+      "--append-system-prompt", "the rules", "--append-subagent-system-prompt", "the rules",
       "--agent", "reviewer", "--json-schema", '{"type":"object"}', "--add-dir", "/w/a", "--add-dir", "/w/b",
     ]);
+  });
+
+  test("model, name and session id of the caller", () => {
+    const { args } = sessionCommand(request({ model: "opus", name: "t: implement p1", sessionId: "id-1" }), context);
+    assert.deepEqual(args.slice(args.indexOf("--model"), args.indexOf("--add-dir")),
+      ["--model", "opus", "--name", "t: implement p1", "--session-id", "id-1"]);
   });
 
   test("the environment is an allow list", () => {
@@ -38,7 +45,7 @@ describe("command", () => {
     };
     assert.deepEqual(sessionCommand(request({ slot: 3 }), { ...context, env }).env, {
       HOME: "/home/x", PATH: ["/blocked", "/bin"].join(delimiter), LC_ALL: "C.UTF-8", PORT: "42300", FACTORY_PORTS: "42300-42399",
-      COMPOSE_PROJECT_NAME: "factory-key",
+      COMPOSE_PROJECT_NAME: "factory-key", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
       CLAUDE_CODE_RETRY_WATCHDOG: "1", CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS: "18000000",
       GH_CONFIG_DIR: "/empty", GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: "false", FACTORY_SESSION: "key",
     });
@@ -51,7 +58,9 @@ describe("command", () => {
   test("wrong arguments of the caller throw", () => {
     checkRequest(request());
     for (const extra of [{ slot: 0 }, { slot: 21 }, { slot: 1.5 }, { prompt: " " }, { prompt: "--help" },
-      { limits: { sessionMinutes: 0, quotaWaitMinutes: 300 } }]) {
+      { limits: { sessionMinutes: 0, idleMinutes: 30, quotaWaitMinutes: 300 } },
+      { limits: { sessionMinutes: 1, idleMinutes: 0, quotaWaitMinutes: 300 } },
+      { limits: { sessionMinutes: 1, quotaWaitMinutes: 300 } }]) {
       assert.throws(() => checkRequest(request(extra)), FactoryError, JSON.stringify(extra));
     }
   });
@@ -150,40 +159,127 @@ describe("time limit", () => {
     };
   }
 
+  /** Limits without an idle limit in reach, unless given; calls collects what expired. */
+  function limits(clock, sessionMs, idleMs = Number.MAX_SAFE_INTEGER) {
+    const calls = [];
+    return { calls, limit: startTimeLimit(clock, { sessionMs, idleMs }, (which) => calls.push(which)) };
+  }
+  const MINUTE = 60_000;
+
   test("waiting does not count, and the limit holds afterwards", () => {
     const clock = fakeClock();
-    let expired = 0;
-    const limit = startTimeLimit(clock, 100, () => { expired += 1; });
+    const { calls, limit } = limits(clock, 100);
     clock.advance(60);
     limit.pause(1000);
     clock.advance(500);
     limit.resume();
     clock.advance(39);
-    assert.equal(expired, 0);
+    assert.deepEqual(calls, []);
     clock.advance(1);
-    assert.equal(expired, 1);
-    assert.deepEqual(limit.stop(), { active: 100, waited: 500 });
+    assert.deepEqual(calls, ["session"]);
+    assert.deepEqual(limit.stop(), { active: 100, waited: 500, longestSilence: 100 });
   });
 
   test("a session that hangs after the announced wait still expires", () => {
     const clock = fakeClock();
-    let expired = 0;
-    const limit = startTimeLimit(clock, 100, () => { expired += 1; });
+    const { calls, limit } = limits(clock, 100);
     limit.pause(1000);
     clock.advance(1099);
-    assert.equal(expired, 0);
+    assert.deepEqual(calls, []);
     clock.advance(1);
-    assert.equal(expired, 1);
+    assert.deepEqual(calls, ["session"]);
     limit.stop();
   });
 
   test("a second wait extends the pause", () => {
     const clock = fakeClock();
-    const limit = startTimeLimit(clock, 100, () => assert.fail("expired"));
+    const { calls, limit } = limits(clock, 100);
     limit.pause(1000);
     clock.advance(900);
     limit.pause(1000);
     clock.advance(900);
-    assert.deepEqual(limit.stop(), { active: 0, waited: 1800 });
+    assert.deepEqual(limit.stop(), { active: 0, waited: 1800, longestSilence: 0 });
+    assert.deepEqual(calls, []);
+  });
+
+  test("progress after 119 minutes starts the session limit again", () => {
+    const clock = fakeClock();
+    const { calls, limit } = limits(clock, 120 * MINUTE);
+    clock.advance(119 * MINUTE);
+    limit.restart();
+    clock.advance(120 * MINUTE - 1);
+    assert.deepEqual(calls, []);
+    clock.advance(1);
+    assert.deepEqual(calls, ["session"]);
+    assert.equal(limit.stop().active, 239 * MINUTE, "the active time is not reset");
+  });
+
+  test("30 minutes without output end the session; output moves that end", () => {
+    const clock = fakeClock();
+    const silent = limits(clock, 120 * MINUTE, 30 * MINUTE);
+    clock.advance(30 * MINUTE - 1);
+    assert.deepEqual(silent.calls, []);
+    clock.advance(1);
+    assert.deepEqual(silent.calls, ["idle"]);
+
+    const busy = limits(clock, 120 * MINUTE, 30 * MINUTE);
+    clock.advance(29 * MINUTE);
+    busy.limit.output();
+    clock.advance(30 * MINUTE - 1);
+    assert.deepEqual(busy.calls, []);
+    clock.advance(1);
+    assert.deepEqual(busy.calls, ["idle"]);
+    assert.equal(busy.limit.stop().longestSilence, 30 * MINUTE);
+  });
+
+  test("output does not move the session limit, and progress is no output", () => {
+    const clock = fakeClock();
+    const { calls, limit } = limits(clock, 50, 30);
+    for (let step = 0; step < 4; step += 1) {
+      clock.advance(12);
+      limit.output();
+    }
+    clock.advance(2);
+    assert.deepEqual(calls, ["session"]);
+
+    const other = limits(clock, 100, 30);
+    clock.advance(20);
+    other.limit.restart();
+    clock.advance(10);
+    assert.deepEqual(other.calls, ["idle"]);
+  });
+
+  test("waiting for quota uses neither limit", () => {
+    const clock = fakeClock();
+    const { calls, limit } = limits(clock, 100, 30);
+    clock.advance(20);
+    limit.pause(1000);
+    clock.advance(400);
+    limit.output();
+    limit.restart();
+    clock.advance(400);
+    assert.deepEqual(calls, [], "output and progress during the wait start no timer");
+    limit.resume();
+    clock.advance(29);
+    assert.deepEqual(calls, []);
+    clock.advance(1);
+    assert.deepEqual(calls, ["idle"]);
+    assert.deepEqual(limit.stop(), { active: 50, waited: 800, longestSilence: 30 });
+  });
+
+  test("after the end nothing starts a timer again", () => {
+    const clock = fakeClock();
+    const expired = limits(clock, 10);
+    clock.advance(10);
+    const stopped = limits(clock, 10);
+    stopped.limit.stop();
+    for (const { limit } of [expired, stopped]) {
+      limit.output();
+      limit.restart();
+      limit.pause(5);
+      limit.resume();
+    }
+    clock.advance(1000);
+    assert.deepEqual([expired.calls, stopped.calls], [["session"], []]);
   });
 });

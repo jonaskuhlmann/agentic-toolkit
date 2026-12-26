@@ -129,11 +129,21 @@ const ADDED_SKILLS = ["create-test-plan", "run-acceptance", "okf-generate", "okf
 const HOST_ONLY_SKILLS = { "claude-code": ["use-task"] };
 const addedSkills = (host) => [...ADDED_SKILLS, ...(HOST_ONLY_SKILLS[host] ?? [])];
 
+// Reference files added to baseline skills after the baseline: the test protocol
+// of an unattended run. Like added skills they have no baseline entry.
+const ADDED_REFERENCES = [
+  "implement-plan/references/test_protocol_template.md",
+  "implement-outline/references/test_protocol_template.md",
+];
+// Roles added after the baseline; every host profile registers them.
+const ADDED_ROLES = ["tester-agent"];
+
 // Roles whose generated file intentionally differs from the baseline, per host.
 // Every entry must be named and reviewed; the only allowed difference is the
 // added model line, so the file minus that line still matches the baseline.
 // agent-model-pinning-per-host: every core role declares a model tier, which the
 // Claude Code profile maps to a model line; Copilot and Codex roles stay unchanged.
+// implementer-agent no longer declares a tier and uses the model of the session.
 const EXPECTED_ROLE_DEVIATIONS = {
   "claude-code": [
     "codebase-analyzer", "codebase-locator", "codebase-pattern-finder",
@@ -179,16 +189,19 @@ function hashTree(root, prefix = "", result = {}) {
   return result;
 }
 
-/** Generated paths of the added skills for one host, read from core/skills. */
+/** Generated paths of everything added after the baseline for one host. */
 function addedPaths(host) {
-  const { skillsDir } = loadProfile(host);
-  return addedSkills(host).flatMap((name) =>
-    Object.keys(hashTree(join(TOOLKIT, "core", "skills", name))).map((relative) => `${skillsDir}/${name}/${relative}`),
-  );
+  const { skillsDir, rolesDir, roleFormat } = loadProfile(host);
+  return [
+    ...addedSkills(host).flatMap((name) =>
+      Object.keys(hashTree(join(TOOLKIT, "core", "skills", name))).map((relative) => `${skillsDir}/${name}/${relative}`),
+    ),
+    ...ADDED_REFERENCES.map((path) => `${skillsDir}/${path}`),
+    ...ADDED_ROLES.map((name) => `${rolesDir}/${name}${roleExtension(roleFormat)}`),
+  ];
 }
 
-// Exact output counts per host: the baseline counts plus every added skill file.
-const ADDED_FILE_COUNT = addedPaths(HOSTS[0]).length;
+// Exact output counts per host: the baseline counts plus every added file.
 const expectedCounts = (host) => Object.fromEntries(
   Object.entries(BASELINE_COUNTS).map(([variant, count]) => [variant, count + addedPaths(host).length]),
 );
@@ -202,6 +215,7 @@ function withoutDeviations(host, entries) {
     ...roleDeviationPaths(host),
   ]);
   const addedPrefixes = addedSkills(host).map((name) => `${skillsDir}/${name}/`);
+  for (const path of addedPaths(host)) excluded.add(path);
   return Object.fromEntries(
     Object.entries(entries)
       .filter(([path]) => !excluded.has(path) && !addedPrefixes.some((prefix) => path.startsWith(prefix)))
@@ -367,11 +381,17 @@ describe("baseline manifest equality", () => {
     }
   });
 
-  test("every added skill is registered in each profile and absent from the baseline", () => {
-    assert.ok(ADDED_FILE_COUNT > 0);
+  test("every added skill, reference and role is registered in each profile and absent from the baseline", () => {
     for (const host of HOSTS) {
       const profile = loadProfile(host);
       const registered = new Map(profile.skills);
+      const roles = new Map(profile.roles);
+      for (const name of ADDED_ROLES) assert.equal(roles.get(name), `core/agents/${name}.md`, `${host}: ${name}`);
+      const outputs = collectOutputs(profile, VARIANTS.optional);
+      for (const path of addedPaths(host)) {
+        assert.ok(outputs.has(path), `${host}: ${path} is not generated`);
+        assert.ok(!(path in MANIFEST[host].optional), `${host}: ${path} is a baseline file`);
+      }
       for (const name of addedSkills(host)) {
         assert.equal(registered.get(name), `core/skills/${name}`, `${host}: ${name}`);
         assert.ok(!EXPECTED_DEVIATIONS.includes(name), `${name} is not a baseline deviation`);
@@ -521,6 +541,7 @@ describe("tool access", () => {
       "codebase-pattern-finder": "Grep, Glob, Read, Bash, Skill",
       "implementation-reviewer": "Read, Grep, Glob, Bash, Skill",
       "implementer-agent": "Read, Edit, Write, Grep, Glob, Bash, TodoWrite, Skill",
+      "tester-agent": "Read, Grep, Glob, Bash, Skill",
       "web-search-researcher": "WebSearch, WebFetch, TodoWrite, Read, Grep, Glob, Bash, Skill",
     };
     const profile = loadProfile("claude-code");
@@ -583,32 +604,37 @@ describe("model tiers", () => {
   });
 
   test("renderRole writes the mapped model for claude-code only", () => {
-    const source = "core/agents/implementer-agent.md";
-    const claude = renderRole(loadProfile("claude-code"), "implementer-agent", source).toString("utf8");
-    assert.match(claude, /^---\nname: "implementer-agent"\ndescription: "[^\n]+"\ntools: "[^\n]+"\nmodel: "sonnet"\n---\n\n/);
-    const copilot = renderRole(loadProfile("copilot-vscode"), "implementer-agent", source).toString("utf8");
-    assert.match(copilot, /^---\nname: "implementer-agent"\ndescription: "[^\n]+"\n---\n\n/);
-    const codex = renderRole(loadProfile("codex-cli"), "implementer-agent", source).toString("utf8");
+    const source = "core/agents/tester-agent.md";
+    const claude = renderRole(loadProfile("claude-code"), "tester-agent", source).toString("utf8");
+    assert.match(claude, /^---\nname: "tester-agent"\ndescription: "[^\n]+"\ntools: "[^\n]+"\nmodel: "sonnet"\n---\n\n/);
+    const copilot = renderRole(loadProfile("copilot-vscode"), "tester-agent", source).toString("utf8");
+    assert.match(copilot, /^---\nname: "tester-agent"\ndescription: "[^\n]+"\n---\n\n/);
+    const codex = renderRole(loadProfile("codex-cli"), "tester-agent", source).toString("utf8");
     assert.doesNotMatch(codex, /^model/m);
     for (const content of [copilot, codex]) assert.doesNotMatch(content, /model_tier/);
   });
 
-  test("every core role declares the tier the claude-code profile maps to its model", () => {
+  test("every core role but implementer-agent declares the tier the claude-code profile maps to its model", () => {
     const expected = {
       "codebase-analyzer": "sonnet",
       "codebase-locator": "haiku",
       "codebase-pattern-finder": "haiku",
       "implementation-reviewer": "sonnet",
-      "implementer-agent": "sonnet",
+      // No tier: it implements with the model of the session that delegates to it.
+      "implementer-agent": null,
+      "tester-agent": "sonnet",
       "web-search-researcher": "haiku",
     };
     const profile = loadProfile("claude-code");
     assert.deepEqual(profile.roles.map(([name]) => name).sort(), Object.keys(expected));
     for (const [name, source] of profile.roles) {
       const [, , tier] = roleContent(readFileSync(join(TOOLKIT, source), "utf8"), name);
-      assert.ok(MODEL_TIERS.has(tier), `${name} declares no model tier`);
       const content = renderRole(profile, name, source).toString("utf8");
-      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\nmodel: "${expected[name]}"\\n---\\n\\n`), name);
+      const model = expected[name];
+      if (model === null) assert.equal(tier, null, `${name} declares a model tier`);
+      else assert.ok(MODEL_TIERS.has(tier), `${name} declares no model tier`);
+      const line = model === null ? "" : `model: "${model}"\\n`;
+      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\n${line}---\\n\\n`), name);
     }
   });
 

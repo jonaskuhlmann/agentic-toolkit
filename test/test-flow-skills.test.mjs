@@ -5,7 +5,8 @@
 // adapter declares each contract operation once, the test run template keeps
 // its parsed structure including the bug items and the retest field, and the shared test-management references are
 // byte-identical in every skill that carries them. The task skills name their
-// task.ts status call.
+// task.ts status call. Both implement skills carry the same rules for a run
+// without a person.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -421,6 +422,7 @@ const RULE_BLOCK_FILES = [
   ["skills", "ci-commit", "SKILL.md"],
   ["skills", "describe-pr", "SKILL.md"],
   ["agents", "implementer-agent.md"],
+  ["agents", "tester-agent.md"],
 ];
 
 describe("Documentation Repo rule block", () => {
@@ -459,5 +461,60 @@ describe("Documentation Repo rule block", () => {
       }
     }
     assert.doesNotMatch(blocks[0][1], /Claude|Copilot|Codex|VS Code/);
+  });
+});
+
+// A run without a person (task.ts run): both implement skills carry the same
+// section and the same test protocol template.
+describe("unattended run", () => {
+  const SKILLS = ["implement-plan", "implement-outline"];
+  const section = (name) => /^## Unattended Run\n[\s\S]*?(?=^## )/m.exec(read(name, "SKILL.md"))?.[0];
+  const flat = () => section("implement-plan").replace(/\s+/g, " ");
+
+  test("both implement skills carry the identical section", () => {
+    assert.ok(section("implement-plan"), "implement-plan has the section");
+    assert.equal(section("implement-outline"), section("implement-plan"));
+  });
+
+  test("the section applies only with the hint in the prompt", () => {
+    assert.match(flat(), /applies only when the prompt that invoked this skill says `unattended run`/);
+    assert.match(flat(), /Without that hint, ignore the whole section/);
+  });
+
+  test("the section replaces the places where the skills wait for a person", () => {
+    for (const rule of [
+      "the prompt is the approval of the plan or outline",
+      "do not ask for manual verification or confirmation",
+      "the prompt authorizes the code commits",
+      "Never push, never open a pull request, and never commit the task folder",
+      "The `implementer-agent` ticks no box and sets no ✅",
+      "instead of the final answer template",
+      "After a phase that did not pass, start no further phase",
+    ]) assert.ok(flat().includes(rule), rule);
+  });
+
+  test("another agent tests, with at most 2 rounds of correction", () => {
+    for (const role of ["`implementer-agent`", "`tester-agent`"]) assert.ok(flat().includes(role), role);
+    assert.ok(flat().includes("at most 2 rounds"), "rounds");
+    assert.ok(flat().includes("`Verification:` list and every automated checkbox yourself"), "own checks");
+  });
+
+  test("commit, then test protocol, then check mark", () => {
+    const positions = ["6. Commit the code", "7. Write the test protocol", "8. Only for a passed phase"]
+      .map((step) => flat().indexOf(step));
+    assert.ok(!positions.includes(-1), "all three steps");
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  });
+
+  test("the answer has the format that task.ts run reads", () => {
+    assert.ok(flat().includes('{"result": "passed | failed | blocked", "reason": "<one sentence that names the phase>"}'));
+  });
+
+  test("both skills link the same test protocol template", () => {
+    const path = "references/test_protocol_template.md";
+    for (const name of SKILLS) assert.ok(section(name).includes(`](${path})`), name);
+    assert.equal(read("implement-outline", path), read("implement-plan", path));
+    const headings = [...read("implement-plan", path).matchAll(/^(#{2,3}) (.+)$/gm)].map((match) => `${match[1]} ${match[2]}`);
+    assert.deepEqual(headings, ["## Phase [N]: [Phase Title]", "### Checked by the agent", "### Open for you", "### Deviations from the plan"]);
   });
 });

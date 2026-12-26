@@ -31,7 +31,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const request = (extra = {}) => ({
   prompt: "do it", cwd: root, worktrees: ["/w/a", "/w/b"], slot: 1,
-  limits: { sessionMinutes: 1, quotaWaitMinutes: 300 }, log: join(root, "logs", `${count += 1}.jsonl`), ...extra,
+  limits: { sessionMinutes: 1, idleMinutes: 30, quotaWaitMinutes: 300 }, log: join(root, "logs", `${count += 1}.jsonl`), ...extra,
 });
 
 /** Plays steps instead of starting claude; calls collects what runSession wanted to start. */
@@ -78,6 +78,10 @@ describe("runSession", () => {
     assert.equal(outcome.sessionId, init.session_id);
     assert.equal(calls[0].options.cwd, root);
     assert.equal(calls[0].options.stdio[0], "ignore");
+    const rules = readFileSync(new URL("../core/bin/factory/unattended.md", import.meta.url), "utf8");
+    for (const flag of ["--append-system-prompt", "--append-subagent-system-prompt"]) {
+      assert.equal(calls[0].args[calls[0].args.indexOf(flag) + 1], rules, flag);
+    }
     assert.equal(existsSync(calls[0].options.env.GH_CONFIG_DIR), false, "temporary folder removed");
     const log = readFileSync(input.log, "utf8");
     const entries = log.trim().split("\n").map((line) => JSON.parse(line));
@@ -108,8 +112,8 @@ describe("runSession", () => {
     assert.deepEqual([outcome.outcome, outcome.resetsAt], ["quota", null]);
   });
 
-  test("waiting for quota does not count against the time limit", async () => {
-    const outcome = await runSession(request({ limits: { sessionMinutes: 1.5 / 60, quotaWaitMinutes: 300 } }), {
+  test("waiting for quota does not count against either limit", async () => {
+    const outcome = await runSession(request({ limits: { sessionMinutes: 1.5 / 60, idleMinutes: 1.5 / 60, quotaWaitMinutes: 300 } }), {
       spawn: fake([...lines(init, rateLimit("rejected", 1798067828, "five_hour"), apiRetry(20_000)), { sleep: 2500 },
         ...lines(assistant("m1"), rateLimit("allowed", 1798067828, "five_hour"), result())]),
     });
@@ -168,7 +172,7 @@ describe("runSession", () => {
 
   test("the time limit ends the session and a detached process", needsProc, async () => {
     const pidFile = join(root, "timeout.pid");
-    const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, quotaWaitMinutes: 300 } }), {
+    const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, idleMinutes: 30, quotaWaitMinutes: 300 } }), {
       spawn: fake([...lines(init, assistant("m1")), { detach: pidFile }, { sleep: 60_000 }]),
     });
     assert.equal(outcome.outcome, "timeout");
@@ -181,6 +185,98 @@ describe("runSession", () => {
     const outcome = await runSession(request(), { spawn: fake([{ detach: pidFile }, ...lines(result())]) });
     assert.equal(outcome.outcome, "finished");
     assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "detached process ended");
+  });
+});
+
+describe("progress", () => {
+  /** The real clock, but the progress value is read every 20 ms instead of every 15 s. */
+  const clock = { now: systemClock.now, after: (ms, fn) => systemClock.after(ms === 15_000 ? 20 : ms, fn) };
+  const run = (steps, progress, limits = {}) => runSession(
+    request({ progress, limits: { sessionMinutes: 1, idleMinutes: 30, quotaWaitMinutes: 300, ...limits } }),
+    { clock, spawn: fake(steps) },
+  );
+  const logOf = (outcome) => readFileSync(outcome.log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  /** A value the session changes by writing this file. */
+  const value = () => {
+    const path = join(root, `progress-${count += 1}`);
+    writeFileSync(path, "0");
+    return { path, read: () => JSON.parse(readFileSync(path, "utf8")) };
+  };
+  const step = (path, text) => ({ write: [path, text] });
+
+  test("each change is reported once, and the value before the start is none", async () => {
+    const { path, read } = value();
+    const seen = [];
+    const outcome = await run([{ sleep: 200 }, step(path, "1"), { sleep: 200 }, step(path, "2"), { sleep: 200 }, ...lines(result())],
+      { read, onChange: (now) => { seen.push(now); } });
+    assert.equal(outcome.outcome, "finished", outcome.reason);
+    assert.deepEqual(seen, [1, 2]);
+  });
+
+  test("progress starts the session limit again", async () => {
+    const { path, read } = value();
+    const limit = { sessionMinutes: 1.5 / 60 };
+    const steps = [{ sleep: 900 }, step(path, "1"), { sleep: 900 }, step(path, "2"), { sleep: 900 }, ...lines(result())];
+    const moving = await run(steps, { read }, limit);
+    assert.equal(moving.outcome, "finished", moving.reason);
+    const still = await run(steps, { read: () => 0 }, limit);
+    assert.deepEqual([still.outcome, still.reason], ["timeout", "time limit: session ended after 0.025 minutes without progress"]);
+    assert.equal(logOf(still).find(({ event }) => event === "time_limit").limit, "session");
+  });
+
+  test("silence ends the session, output on either stream keeps it alive", async () => {
+    const limit = { idleMinutes: 1.5 / 60 };
+    const talking = await run([{ sleep: 900 }, ...lines(assistant("sub", [], { parent_tool_use_id: "t1" })),
+      { sleep: 900 }, { stderr: "still here" }, { sleep: 900 }, ...lines(result())], undefined, limit);
+    assert.equal(talking.outcome, "finished", talking.reason);
+    assert.ok(logOf(talking).at(-1).longestSilenceMinutes >= 0.01, "the longest silence is in the log");
+    const silent = await run([...lines(init), { sleep: 60_000 }], undefined, limit);
+    assert.deepEqual([silent.outcome, silent.reason], ["timeout", "idle limit: session ended after 0.025 minutes without output"]);
+    assert.equal(logOf(silent).find(({ event }) => event === "time_limit").limit, "idle");
+  });
+
+  test("a value that cannot be read counts as unchanged", async () => {
+    const { path, read } = value();
+    const seen = [];
+    const outcome = await run([step(path, "{"), { sleep: 200 }, step(path, "0"), { sleep: 200 }, step(path, "1"), { sleep: 200 }, ...lines(result())],
+      { read, onChange: (now) => { seen.push(now); } });
+    assert.equal(outcome.outcome, "finished", outcome.reason);
+    assert.deepEqual(seen, [1]);
+    const never = await run(lines(result()), { read: () => { throw new Error("no file"); } });
+    assert.equal(never.outcome, "finished", never.reason);
+  });
+
+  test("a failing onChange is noted and the session goes on", async () => {
+    for (const onChange of [() => { throw new Error("push failed"); }, async () => { throw new Error("push failed"); }]) {
+      const { path, read } = value();
+      const outcome = await run([{ sleep: 100 }, step(path, "1"), { sleep: 200 }, ...lines(result())], { read, onChange });
+      assert.equal(outcome.outcome, "finished", outcome.reason);
+      assert.equal(logOf(outcome).find(({ event }) => event === "progress_failed").reason, "push failed");
+    }
+  });
+
+  test("the value is read a last time, and every onChange ends before the result, one after the other", async () => {
+    const { path, read } = value();
+    const events = [];
+    const onChange = async (now) => {
+      events.push(`start ${now}`);
+      await new Promise((done) => setTimeout(done, 400));
+      events.push(`end ${now}`);
+    };
+    // 2 is written right before the end, while the call for 1 still runs.
+    const outcome = await run([{ sleep: 100 }, step(path, "1"), { sleep: 100 }, step(path, "2"), ...lines(result())], { read, onChange });
+    events.push("result");
+    assert.equal(outcome.outcome, "finished", outcome.reason);
+    assert.deepEqual(events, ["start 1", "end 1", "start 2", "end 2", "result"]);
+  });
+
+  test("a change just before the end counts although no interval passed", async () => {
+    const { path, read } = value();
+    const seen = [];
+    const outcome = await runSession(request({ progress: { read, onChange: (now) => { seen.push(now); } } }),
+      { spawn: fake([step(path, "1"), ...lines(result())]) });
+    assert.equal(outcome.outcome, "finished", outcome.reason);
+    assert.deepEqual(seen, [1]);
   });
 });
 
@@ -243,7 +339,7 @@ describe("containers", () => {
 
   test("the time limit removes them too", needsProc, async () => {
     const docker = fakeDocker();
-    const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, quotaWaitMinutes: 300 } }), { env: docker.env, spawn: fake([{ sleep: 60_000 }]) });
+    const outcome = await runSession(request({ limits: { sessionMinutes: 1 / 60, idleMinutes: 30, quotaWaitMinutes: 300 } }), { env: docker.env, spawn: fake([{ sleep: 60_000 }]) });
     assert.equal(outcome.outcome, "timeout");
     assert.ok(docker.calls().includes("rm -f -v id-ps"));
   });

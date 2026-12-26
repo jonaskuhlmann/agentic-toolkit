@@ -6,8 +6,8 @@ frontmatter for skill and subagent metadata; subagents also get `model`.
 Evidence URLs, sections, date, and limits are recorded in `profile.json`.
 
 The default includes 30 skills, including user-invoked `show-me` and
-`use-task`, local `configure-workspaces` and `setup-worktree`, and six roles
-(95 files); `--no-worktree` leaves out `setup-worktree` (94 files). Configuration alone
+`use-task`, local `configure-workspaces` and `setup-worktree`, and seven roles
+(97 files); `--no-worktree` leaves out `setup-worktree` (96 files). Configuration alone
 creates no worktree; the existing local preferences and CLI permission/privacy
 gates remain in force.
 
@@ -20,7 +20,8 @@ Each role's model tier maps to a `model` frontmatter alias:
 | Tier | Roles | `model` |
 | --- | --- | --- |
 | `fast` | codebase-locator, codebase-pattern-finder, web-search-researcher | `haiku` |
-| `standard` | codebase-analyzer, implementation-reviewer, implementer-agent | `sonnet` |
+| `standard` | codebase-analyzer, implementation-reviewer, tester-agent | `sonnet` |
+| none | implementer-agent | not set; session model |
 
 The generated model is a host default, not a guarantee: an Agent tool call
 `model` parameter, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, and `availableModels`

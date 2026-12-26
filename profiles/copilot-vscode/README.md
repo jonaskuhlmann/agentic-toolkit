@@ -1,8 +1,8 @@
 # Copilot in VS Code Profile
 
 This profile generates 29 default workflows, including user-invoked `show-me`,
-local `configure-workspaces` and `setup-worktree`, and six custom-agent role
-files (94 files); `--no-worktree` leaves out `setup-worktree` (93 files).
+local `configure-workspaces` and `setup-worktree`, and seven custom-agent role
+files (96 files); `--no-worktree` leaves out `setup-worktree` (95 files).
 Configuration alone creates no worktree; existing local preferences and CLI
 permission/privacy gates remain in force.
 

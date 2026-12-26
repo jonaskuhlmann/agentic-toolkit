@@ -1,6 +1,6 @@
 # agentic-toolkit
 
-`agentic-toolkit` installs portable task workflows (skills) and six agent roles
+`agentic-toolkit` installs portable task workflows (skills) and seven agent roles
 into a Git repository for Claude Code CLI, Copilot in VS Code, or Codex CLI. It
 also installs a small script that starts each task in its own Git worktree.
 Setup starts from a missing or empty folder as well as from an existing
@@ -74,7 +74,7 @@ apply are left out:
    working copies, detected in the real checkout created in the previous step;
    see [Worktree Bootstrap](#worktree-bootstrap).
 6. **Toolkit files**: new files are summarized by area (for example "29 skills,
-   6 roles, 4 settings files, 2 scripts"; more than five new files) and
+   7 roles, 4 settings files, 2 scripts"; more than five new files) and
    `Show the details?` lists them on request. Every change of an existing file
    is shown as a diff with before/after SHA-256 hashes and needs its own
    approval; then confirm `Write these toolkit files now?`. Any other answer
@@ -259,11 +259,12 @@ escape sequences. Every step has a flag, so all flows also run with
 | Copilot in VS Code | `.github/skills/<name>/` | `.github/agents/<name>.agent.md` | `.github/worktrees/` |
 | Codex CLI | `.agents/skills/<name>/` | `.codex/agents/<name>.toml` | `.codex/worktrees/` |
 
-Setup installs 29 skills (including `setup-worktree`) and six roles, 94
-generated files per host (Claude Code also gets `use-task`: 30 skills, 95
-files); with `--no-worktree` it installs 28 skills (93 files, 94 for Claude Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
-see [Hosts and Limits](#hosts-and-limits)); Copilot and Codex role files carry
-none. In addition:
+Setup installs 29 skills (including `setup-worktree`) and seven roles, 96
+generated files per host (Claude Code also gets `use-task`: 30 skills, 97
+files); with `--no-worktree` it installs 28 skills (95 files, 96 for Claude
+Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
+except `implementer-agent`, see [Hosts and Limits](#hosts-and-limits)); Copilot
+and Codex role files carry none. In addition:
 
 | File | Shared or personal | Content |
 | --- | --- | --- |
@@ -272,6 +273,7 @@ none. In addition:
 | `.agentic-toolkit/worktree.json` | shared, commit it | confirmed bootstrap `copy` files and `commands` |
 | `.agentic-toolkit/bin/worktree.ts` | shared, commit it | creates a task worktree |
 | `.agentic-toolkit/bin/task.ts` | shared, commit it | reads and advances `tasks/<slug>/status.json` and binds code repositories, installed by every setup |
+| `.agentic-toolkit/bin/factory/` | shared, commit it | starts Claude Code without a person present, for [`task.ts run`](#unattended-run); installed with `task.ts` |
 | `<host-dir>/worktrees/.gitignore` | personal, ignores itself | `*`, only for the `repo` location |
 | `.agentic-toolkit/workspace.json` | shared, commit it | repository list, only for the `workspace` location |
 | `.agentic-toolkit/bin/workspace.ts` | shared, commit it | workspace sync, lock and status, only for `workspace` |
@@ -282,8 +284,8 @@ none. In addition:
 
 Each script in `.agentic-toolkit/bin/` is an entry file with a folder of modules
 beside it (`task/`, `workspace/`, `worktree/`); `shared/` holds the modules they
-have in common and is installed with `task.ts`. Commit these folders with the
-scripts.
+have in common and `factory/` the modules of the [unattended run](#unattended-run);
+both are installed with `task.ts`. Commit these folders with the scripts.
 
 Setup adds `.agentic-toolkit/local.json` to `.gitignore` (shown as a diff for
 approval) and checks with `git check-ignore` that it is ignored before writing
@@ -1068,8 +1070,10 @@ bun .agentic-toolkit/bin/task.ts start order-export
 
 1. The command runs the [Task Sync Check](#task-sync-check). A hard mismatch
    stops it before anything opens.
-2. It takes the latest plan, `tasks/<slug>/NN-plan-<name>.md`, and its
-   current phase. That is the first `## Phase N:` section with an unchecked
+2. It takes the latest plan, `tasks/<slug>/NN-plan-<name>.md`, or, in a task
+   without a plan, the latest structure outline
+   `NN-structure-outline-<name>.md`, which `/implement-outline` implements. It
+   takes its current phase. That is the first `## Phase N:` section with an unchecked
    box, or the phase given with `--phase N`. A phase is finished when every
    box is checked or its title carries ✅.
 3. Every repository on the phase's `Repositories:` line must be bound to the
@@ -1118,6 +1122,69 @@ worktrees are attached:
   without a path prompt has not been runtime-tested yet; see
   `docs/host-compatibility.md`. If a host asks for confirmation per edit, that
   is recorded there.
+
+### Unattended Run
+
+`run` implements the open phases of a task while nobody is there (Claude Code
+only):
+
+```text
+bun .agentic-toolkit/bin/task.ts run order-export [--phase N] [--json]
+```
+
+It takes the same document as `start`. Without `--phase` one session implements
+every open phase: a phase whose title carries no ✅ and that is not fully checked
+off. All worktrees bound to the task are attached, a phase with
+`Repositories: none` is left to the skill, and a named repository that is not
+bound stops the run before it starts. With `--phase N` it implements that phase
+with its worktrees. The session is one Claude Code session with Opus and the
+prompt `/implement-plan tasks/<slug>/<plan> all open phases, unattended run`
+(`phase <N>` in place of `all open phases` with `--phase`, `/implement-outline`
+for an outline). Every session gets the
+rules of `factory/unattended.md`: ask nothing, commit on the task branch only,
+never push or open a pull request, do not commit the task folder. The session
+needs `.claude/factory.settings.json` with a deny list; without it the run
+ends as `session_failed`.
+
+The words `unattended run` in the prompt switch on the section "Unattended Run"
+of both implement skills. For each phase the `implementer-agent` implements and
+the `tester-agent` tests every checkbox, with at most two rounds of correction.
+The session then runs the `Verification:` commands and the automated checkboxes
+itself. A passed phase gets one commit per repository, a section in
+`tasks/<slug>/NN-test-protocol.md` and only then ✅; manual checkboxes stay
+unchecked. A phase that does not pass stays open with its changes uncommitted,
+and no further phase starts. Without those words the skills wait for you as before.
+
+The run does not start, and ends with exit 2, when the sync check blocks, a
+session of an earlier run of the task is still running, the phase named with
+`--phase` already carries ✅, no phase is open or one of the worktrees has
+uncommitted changes. A running session is named with its PID and the `kill`
+command that ends it; this also finds the session a killed script left behind.
+It is found on Linux only, through `/proc`: a `claude` process that carries the
+mark of an unattended session and a session name `<slug>: …`. A session from
+`task.ts start` does not count, and two runs started in the same moment may miss
+each other. Otherwise
+the state moves to `implementing`, the session is linked to the task in
+`sessions.jsonl` and the run ends with one of five outcomes:
+
+| Outcome | Meaning |
+| --- | --- |
+| `passed` | the skill reports passed, the title of every requested phase carries ✅ and the worktrees are clean |
+| `check_failed` | the skill reports failed, or reports passed without ✅ or with uncommitted changes |
+| `session_failed` | the session failed, or the skill reports that it is blocked |
+| `timeout` | 120 minutes passed without a new ✅, or 30 minutes without any output; the reason names which |
+| `quota` | the usage limit resets later than 300 minutes of waiting; the reset time is named if known |
+
+Both limits leave out the wait for quota. The session limit starts again with
+every ✅, which the script reads every 15 seconds and once more after the session
+ended, so a long plan can run for hours while it makes progress. The result
+names the phases that got their ✅ in this run, also when a later one failed.
+
+The exit code is 0 for `passed` and 1 for the other four. With `--json` stdout
+holds only the result and the report goes to stderr. The log of each session
+lies under `~/.local/state/agentic-toolkit/runs/`, outside every repository,
+because it holds the output of the commands the session ran. Its last line names
+the longest time without output (`longestSilenceMinutes`).
 
 ## Approvals, Updates and Conflicts
 
@@ -1206,6 +1273,7 @@ bun .agentic-toolkit/bin/task.ts status <slug> [--init] [--state STATE] [--respo
 bun .agentic-toolkit/bin/task.ts bind <slug> <repository> [--branch BRANCH] [--rebind]
 bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 bun .agentic-toolkit/bin/task.ts start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/task.ts run <slug> [--phase N] [--json]
 bun .agentic-toolkit/bin/task.ts list
 ```
 
@@ -1236,7 +1304,8 @@ The generated files follow each host's documented format; see
 source. No host has been runtime-tested. Role tool restrictions are described in
 the role text only and are not emitted as host metadata. Claude Code role files
 carry a model alias as a default (`haiku` for the search roles, `sonnet` for
-analysis, review and implementation); the host configuration can override it,
+analysis, review and testing; `implementer-agent` carries none and uses the
+session model); the host configuration can override it,
 and whether Claude Code honors it at runtime is untested. Copilot and Codex
 role files carry no model setting and use the session model. The session-title
 convention is `<task-slug>: <work-step>`; hosts without a verified rename
@@ -1262,6 +1331,22 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
+- **`task.ts run <slug> [--phase N] [--json]` implements a plan unattended.**
+  It starts one Claude Code session with the implement skill for all open phases,
+  or for one with `--phase`, and reports `passed`, `check_failed`,
+  `session_failed`, `timeout` or `quota`. A session ends after 120 minutes
+  without a new ✅ or 30 minutes without output, waits for quota not counted.
+  On Linux a run does not start while a session of an earlier run of the task is
+  still running.
+  Setup now installs `.agentic-toolkit/bin/factory/` with `task.ts`.
+- **`implement-plan` and `implement-outline` work without a person.** With
+  `unattended run` in the prompt a new role, `tester-agent`, tests what the
+  `implementer-agent` built, and the skill commits, writes
+  `NN-test-protocol.md` and sets ✅. Without it both skills behave as before.
+- **`implementer-agent` uses the session model** instead of `sonnet`, also
+  outside `task.ts run`.
+- **`task.ts start` and `run` also read structure outlines.** A task without a
+  plan opens its latest outline with `/implement-outline`.
 - **New skills `okf-generate` and `okf-consume`.** Every setup installs them on
   all hosts: one writes knowledge into an
   [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
@@ -1420,8 +1505,7 @@ explicitly approved step. Checks and their limits are listed in
 `core/bin`, `task.ts`, `workspace.ts` and `worktree.ts` are the entry files,
 each with its modules in the folder of the same name, and `shared/` imports from
 none of those folders. `factory/` starts Claude Code without a person present
-(`session.ts`). No installed script uses it yet, so the installer does not ship
-it. In `lib`, `setup/` holds the steps of the setup flow (`run.ts` starts them)
+(`session.ts`, with the rules in `unattended.md`) and ships with `task.ts`. In `lib`, `setup/` holds the steps of the setup flow (`run.ts` starts them)
 and `state/` holds the records, approvals and writes of `managed.json`. No
 script in `bin/`, `lib/` or `core/bin/` may have more than 500 lines.
 

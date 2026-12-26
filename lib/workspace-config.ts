@@ -212,7 +212,7 @@ export function workspaceOutputs(config: WorkspaceInput): Map<string, Buffer> {
 
 /** Managed (shared) task status script, part of every setup. */
 export function taskOutputs(): Map<string, Buffer> {
-  return scriptOutputs("shared", "task");
+  return scriptOutputs("shared", "task", "factory");
 }
 
 /** Note shown when the optional orientation append is skipped. */

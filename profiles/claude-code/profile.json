@@ -54,6 +54,7 @@
     {"name": "codebase-pattern-finder", "source": "core/agents/codebase-pattern-finder.md"},
     {"name": "implementation-reviewer", "source": "core/agents/implementation-reviewer.md"},
     {"name": "implementer-agent", "source": "core/agents/implementer-agent.md"},
+    {"name": "tester-agent", "source": "core/agents/tester-agent.md"},
     {"name": "web-search-researcher", "source": "core/agents/web-search-researcher.md"}
   ],
   "format_evidence": [

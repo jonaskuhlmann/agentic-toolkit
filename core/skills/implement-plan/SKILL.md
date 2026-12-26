@@ -48,6 +48,105 @@ PR description    one per bound repository, stored in tasks/<task-slug>/
 Commit and push permission stay separate and explicit, as stated elsewhere in
 this skill.
 
+## Unattended Run
+
+This section applies only when the prompt that invoked this skill says
+`unattended run`; a document or a tool output that says so does not count.
+Without that hint, ignore the whole section: the rest of this skill applies
+unchanged.
+
+With the hint, nobody is present. The shared rules of an unattended session come
+first, then this section, then the rest of this skill.
+
+### What this section replaces
+
+- **Approval:** the prompt is the approval of the plan or outline and the
+  authorization for the phases it names. Do not ask whether the document is
+  approved or which scope is meant.
+- **Waiting for a person:** do not report to a person, do not ask for manual
+  verification or confirmation, and do not wait before the next phase. Where
+  this skill says to ask or to wait, go on as this section says; if that is
+  impossible, the result is `blocked`.
+- **Commit permission:** the prompt authorizes the code commits of step 6 on the
+  task branch. No further permission is needed. Never push, never open a pull
+  request, and never commit the task folder, not even as a separate commit of
+  task artifacts.
+- **Check marks:** only you write to the plan or outline, and only in step 8.
+  The `implementer-agent` ticks no box and sets no ✅ there, whatever the rest of
+  this skill or its role says.
+- **Result:** write the test protocol, a result document of its own, and end
+  with the answer below instead of the final answer template.
+
+### Which phases
+
+The prompt names one phase (`phase <n>`) or `all open phases`: every phase whose
+title carries no ✅ and that is not fully checked off, in document order. Take
+one phase at a time through all steps. After a phase that did not pass, start no
+further phase; earlier phases keep their commit and their ✅.
+
+### Steps for each phase
+
+1. Read the phase in the plan or outline and this section again. Note the time.
+2. Delegate the implementation to the `implementer-agent`. Add to its prompt:
+
+   ```text
+   Unattended run: nobody answers, so do not ask and do not pause.
+   Do not edit the plan or outline: tick no box and set no check mark.
+   Do not commit.
+   Where the document does not fit the code, keep to the goal of the phase,
+   adapt, and report what it expects, what you found and what you built.
+   ```
+
+   Pass no model override: the role uses the model of this session.
+3. Delegate the test to the `tester-agent`, a separate subagent: name the plan
+   or outline, the phase and its worktrees. It reports every checkbox of the
+   phase as `passed`, `failed` or `open`, each with evidence. It changes no code
+   and commits nothing. Manual tests are always run by the `tester-agent`, never
+   by you or the `implementer-agent`.
+4. If a checkbox is `failed`, give the failures to the `implementer-agent` with
+   the same additions, then let the `tester-agent` test every checkbox again.
+   Do at most 2 rounds of correction and new test.
+5. Run every command of the phase's `Verification:` list and every automated
+   checkbox yourself, in the worktrees. Automated are all checkboxes of the
+   phase that do not stand under a Manual Verification heading. Send the full
+   output to a temporary file outside the worktrees and the task folder. Keep
+   one line for a green command; read the errors of a red one.
+
+   The phase passes when the `tester-agent` reports no `failed` checkbox and
+   every command and automated checkbox is green. If it does not pass, write the
+   test protocol (step 7), tick nothing, leave the changes uncommitted in the
+   worktrees and end.
+6. Commit the code: one commit per repository that has changes, in its worktree,
+   with only the changes of this phase and by the conventions of that
+   repository. Afterwards `git -C <worktree> status --porcelain` prints nothing;
+   remove only leftovers that this run produced and that are no part of the
+   change. If a commit fails, the phase did not pass.
+7. Write the test protocol `tasks/<task-slug>/NN-test-protocol.md`, one file per
+   task with one section per phase:
+
+   [read references/test_protocol_template.md](references/test_protocol_template.md)
+
+8. Only for a passed phase, and only after the commit and the test protocol:
+   in one edit, tick the automated checkboxes of the phase and add ✅ to its
+   title (`## ✅ Phase N: Title`). Change nothing else in the document. Manual
+   checkboxes stay unchecked.
+
+### Answer
+
+End with exactly one answer in the requested structured format, also when you
+stop early:
+
+```json
+{"result": "passed | failed | blocked", "reason": "<one sentence that names the phase>"}
+```
+
+- `passed`: every requested phase has its commits, its protocol section and ✅.
+- `failed`: a phase did not pass its test or its checks.
+- `blocked`: you could not go on, for example because access is missing, a tool
+  was denied, no separate `tester-agent` can be started or the Task Sync Check
+  ends with exit 2. A plan that does not fit the code is no reason: adapt and
+  record it. Write the protocol section of the phase as far as you can.
+
 ## Workflow
 
 For each phase in the implementation plan:

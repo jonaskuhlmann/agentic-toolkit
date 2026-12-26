@@ -27,7 +27,8 @@ The suites under `test/` cover:
   registered in every profile, have no baseline files, and are added to the
   expected file set from `core/skills`. The baseline counts are 72 files for
   the default selection and 73 with `setup-worktree` (the CLI default); the
-  expected counts add the files of the added skills. The Claude Code roles in
+  expected counts add the files of the added skills, of the reference files in
+  `ADDED_REFERENCES` and of the roles in `ADDED_ROLES`. The Claude Code roles in
   `EXPECTED_ROLE_DEVIATIONS` differ from the baseline only by their added
   `model` line; without it they match byte for byte. Every other file,
   including all references and the Copilot and Codex roles, stays
@@ -205,8 +206,10 @@ a second folder.
 `test/live/session.mjs` runs `runSession` with a real Claude Code and a real
 deny list in a throwaway folder. It uses quota and a login, so it is started by
 hand and never in CI. Its head comment lists the options. It shows that the
-denials take effect, that normal work still succeeds, and that the time limit
-and an interrupted caller leave no process behind.
+denials take effect, that a push to the own branch arrives while a push to
+`main` and a forced push are denied, that normal work still succeeds, and that
+the time limit and an interrupted caller leave no process behind. The pushes go
+to a local bare repository.
 
 These checks establish file formats, local CLI behavior and the delivery path on
 Linux. They do not prove native host discovery, role delegation or runtime

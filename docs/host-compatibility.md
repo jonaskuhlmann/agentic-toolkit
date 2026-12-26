@@ -157,12 +157,14 @@ instructions.
 
 Each core role declares a host-neutral model tier in its `model_tier` metadata.
 A host profile either maps every tier to a host model value or has no map; a
-role then inherits the session model.
+role then inherits the session model. A role without a tier, today
+`implementer-agent`, inherits it on every host.
 
 | Tier | Roles | Claude Code `model` | Copilot in VS Code and Codex CLI |
 | --- | --- | --- | --- |
 | `fast` | codebase-locator, codebase-pattern-finder, web-search-researcher | `haiku` | No model setting; session model |
-| `standard` | codebase-analyzer, implementation-reviewer, implementer-agent | `sonnet` | No model setting; session model |
+| `standard` | codebase-analyzer, implementation-reviewer, tester-agent | `sonnet` | No model setting; session model |
+| none | implementer-agent | No model setting; session model | No model setting; session model |
 
 Each core role also declares host-neutral tool groups in its `tool_access`
 metadata (`read`, `search`, `shell`, `edit`, `web`, `todo`, `skill`). A host
@@ -177,6 +179,7 @@ roles' HumanLayer originals.
 | codebase-pattern-finder | search, read, shell, skill | `Grep, Glob, Read, Bash, Skill` | No tools setting; host default |
 | implementation-reviewer | read, search, shell, skill | `Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
 | implementer-agent | read, edit, search, shell, todo, skill | `Read, Edit, Write, Grep, Glob, Bash, TodoWrite, Skill` | No tools setting; host default |
+| tester-agent | read, search, shell, skill | `Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
 | web-search-researcher | web, todo, read, search, shell, skill | `WebSearch, WebFetch, TodoWrite, Read, Grep, Glob, Bash, Skill` | No tools setting; host default |
 
 The `shell` group gives a read-only role a shell; the role instructions, not the
@@ -226,8 +229,8 @@ All defaults include the approved `show-me` owner, copied byte-for-byte from
 shared core with its `disable-model-invocation: true` setting. Inclusion is not
 evidence of host enforcement of that setting or successful browser opening;
 its inherited `Bash(open ...)` example remains untested on each host. The
-default contains 29 skills and six roles (94 files); with `--no-worktree` it
-contains 28 skills (93 files). Claude Code alone adds `use-task` (30 skills, 95
+default contains 29 skills and seven roles (96 files); with `--no-worktree` it
+contains 28 skills (95 files). Claude Code alone adds `use-task` (30 skills, 97
 files), because only it has a session id to link. `configure-workspaces` uses only the existing
 local preferences and authorized external CLI maintenance route. Native
 workflow behavior remains untested on all hosts.

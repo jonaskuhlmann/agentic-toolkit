@@ -297,7 +297,8 @@ describe("model tiers on an existing installation", () => {
     "codebase-locator": "haiku",
     "codebase-pattern-finder": "haiku",
     "implementation-reviewer": "sonnet",
-    "implementer-agent": "sonnet",
+    "implementer-agent": null,
+    "tester-agent": "sonnet",
     "web-search-researcher": "haiku",
   };
   const rolePath = (name) => `.claude/agents/${name}.md`;
@@ -319,8 +320,9 @@ describe("model tiers on an existing installation", () => {
       const path = rolePath(name);
       const untiered = readFileSync(join(single, path), "utf8").replace(/^model: "[^"\n]+"\n/m, "").replace(/^tools: "[^"\n]+"\n/m, "");
       writeFileSync(join(single, path), untiered);
-      // implementer-agent carries the Documentation Repo rule block since Phase 4 and no longer matches the baseline.
-      if (name !== "implementer-agent") assert.equal(sha256(untiered), BASELINE["claude-code"].optional[path], `${path} matches the baseline`);
+      // implementer-agent carries the Documentation Repo rule block since Phase 4 and no longer
+      // matches the baseline; tester-agent was added after it.
+      if (name !== "implementer-agent" && name !== "tester-agent") assert.equal(sha256(untiered), BASELINE["claude-code"].optional[path], `${path} matches the baseline`);
       record.files[path].output_sha256 = sha256(untiered);
     }
     writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
@@ -349,7 +351,8 @@ describe("model tiers on an existing installation", () => {
     assert.equal(applied.status, 0, applied.stderr + applied.stdout);
     for (const [name, model] of Object.entries(ROLE_MODELS)) {
       const content = readFileSync(join(single, rolePath(name)), "utf8");
-      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\nmodel: "${model}"\\n---\\n`), name);
+      const line = model === null ? "" : `model: "${model}"\\n`;
+      assert.match(content, new RegExp(`^---\\nname: "${name}"\\ndescription: "[^\\n]+"\\ntools: "[^\\n]+"\\n${line}---\\n`), name);
     }
     const again = cli(single, args);
     assert.equal(again.status, 0, again.stderr + again.stdout);
@@ -364,7 +367,7 @@ describe("model tiers on an existing installation", () => {
     assert.equal(result.status, 2, result.stderr + result.stdout);
     assert.match(result.stderr, /local changes conflict with the proposed update: \.claude\/agents\/codebase-locator\.md/);
     assert.ok(readFileSync(edited).equals(before), "local edit kept");
-    assert.doesNotMatch(readFileSync(join(single, rolePath("implementer-agent")), "utf8"), /^model:/m, "no partial update");
+    assert.doesNotMatch(readFileSync(join(single, rolePath("implementer-agent")), "utf8"), /^tools:/m, "no partial update");
   });
 });
 
