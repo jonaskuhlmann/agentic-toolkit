@@ -206,8 +206,10 @@ a second folder.
 `test/live/session.mjs` runs `runSession` with a real Claude Code and a real
 deny list in a throwaway folder. It uses quota and a login, so it is started by
 hand and never in CI. Its head comment lists the options. It shows that the
-denials take effect, that normal work still succeeds, and that the time limit
-and an interrupted caller leave no process behind.
+denials take effect, that a push to the own branch arrives while a push to
+`main` and a forced push are denied, that normal work still succeeds, and that
+the time limit and an interrupted caller leave no process behind. The pushes go
+to a local bare repository.
 
 These checks establish file formats, local CLI behavior and the delivery path on
 Linux. They do not prove native host discovery, role delegation or runtime
