@@ -1,0 +1,230 @@
+// Installed .agentic-toolkit/bin/task.ts run: the outcomes of one phase, what keeps a run
+// from starting, and the session it asks for. A shell script named claude, first on a PATH
+// without the real one, plays fake-claude; the time limit is tested in-process.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { parsePlanPhases, parsePrompt, runImplement } from "../core/bin/task.ts";
+import { init, quotaFar, result } from "./fixtures/session-events.mjs";
+import { setupTaskWorkspace } from "./fixtures/task-workspace.mjs";
+import { git } from "./fixtures/workspace-repos.mjs";
+
+const FAKE = fileURLToPath(new URL("fixtures/fake-claude.mjs", import.meta.url));
+const SLUG = "order-export";
+const PLAN_NAME = "05-plan-order-export.md";
+const OUTLINE_NAME = "04-structure-outline-order-export.md";
+const PLAN = `# Plan
+
+## Phase 1: Export endpoint
+
+Repositories: product-a
+
+- [ ] Tests pass
+
+## Phase 2: Export UI
+
+Repositories: product-a, service-b
+
+- [ ] Tests pass
+`;
+const DONE = PLAN.replace("## Phase 1", "## ✅ Phase 1").replace("- [ ] Tests pass", "- [x] Tests pass");
+
+let ws;
+let env;
+let base;
+let steps;
+let argsFile;
+
+const planPath = () => join(ws.docs, "tasks", SLUG, PLAN_NAME);
+const sessionsPath = () => join(ws.docs, ".agentic-toolkit", "sessions.jsonl");
+const statusPath = () => join(ws.docs, "tasks", SLUG, "status.json");
+const code = () => ws.worktree("product-a");
+
+const answer = (value, reason = null) => ({ line: result({ structured_output: { result: value, reason } }) });
+const mark = (text = DONE) => ({ write: [planPath(), text] });
+const change = () => ({ write: [join(code(), "export.txt"), "csv\n"] });
+const commit = () => [change(), { run: ["git", "-C", code(), "add", "-A"] }, { run: ["git", "-C", code(), "commit", "-q", "-m", "export"] }];
+
+/** Run the installed command with a claude that plays these steps. */
+function run(played, ...args) {
+  writeFileSync(steps, JSON.stringify([{ line: init }, ...played]));
+  return spawnSync(process.execPath, [join(ws.docs, ".agentic-toolkit/bin/task.ts"), "run", SLUG, ...args], { cwd: ws.docs, encoding: "utf8", env });
+}
+
+/** The result of a run that started, as --json prints it. */
+function outcome(played, expected, exit = expected === "passed" ? 0 : 1) {
+  const done = run(played, "--phase", "1", "--json");
+  assert.equal(done.status, exit, done.stderr + done.stdout);
+  const value = JSON.parse(done.stdout);
+  assert.equal(done.stdout, `${JSON.stringify(value)}\n`, "stdout holds the result only");
+  assert.equal(value.outcome, expected, done.stdout);
+  return value;
+}
+
+/** The arguments claude got, or null if it was not started. */
+const claudeArgs = () => (existsSync(argsFile) ? readFileSync(argsFile, "utf8").split("\0").slice(0, -1) : null);
+const flag = (name) => claudeArgs()[claudeArgs().indexOf(name) + 1];
+const planText = () => readFileSync(planPath(), "utf8");
+
+before(() => {
+  ws = setupTaskWorkspace({
+    slug: SLUG,
+    user: "Test User",
+    files: {
+      [`tasks/${SLUG}/${PLAN_NAME}`]: PLAN,
+      ".claude/factory.settings.json": JSON.stringify({ permissions: { deny: ["Bash(gh *)"] } }),
+    },
+  });
+  const bin = join(ws.scratch, "bin");
+  steps = join(ws.scratch, "steps.json");
+  argsFile = join(ws.scratch, "claude-args");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nprintf '%s\\0' "$@" > '${argsFile}'\nexec '${process.execPath}' '${FAKE}' "$(cat '${steps}')"\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  env = { ...ws.env, PATH: [bin, "/usr/bin", "/bin"].join(delimiter), XDG_STATE_HOME: join(ws.scratch, "state") };
+  for (const repository of ["product-a", "service-b"]) {
+    git(ws.worktree(repository), ["config", "user.name", "Test User"], ws.env);
+    git(ws.worktree(repository), ["config", "user.email", "test@example.invalid"], ws.env);
+  }
+  base = git(code(), ["rev-parse", "HEAD"], ws.env);
+});
+
+after(() => rmSync(ws.scratch, { recursive: true, force: true }));
+
+beforeEach(() => {
+  git(ws.docs, ["checkout", "-q", "--", "."], ws.env);
+  git(ws.docs, ["clean", "-qfd", "tasks"], ws.env);
+  git(code(), ["reset", "-q", "--hard", base], ws.env);
+  git(code(), ["clean", "-qfd"], ws.env);
+  rmSync(sessionsPath(), { force: true });
+  rmSync(argsFile, { force: true });
+});
+
+describe("task.ts run: the session", { skip: process.platform === "win32" }, () => {
+  test("a marked and committed phase passes; name, session id and link are fixed before the start", () => {
+    const seen = join(ws.scratch, "sessions-at-start");
+    const value = outcome([{ run: ["cp", sessionsPath(), seen] }, ...commit(), mark(), answer("passed")], "passed");
+    assert.deepEqual(value.phases, [1]);
+    assert.deepEqual(value.answer, { result: "passed", reason: null });
+    assert.equal(flag("-p"), `/implement-plan tasks/${SLUG}/${PLAN_NAME} phase 1, unattended run`);
+    assert.equal(flag("--model"), "opus");
+    assert.equal(flag("--name"), `${SLUG}: implement p1`);
+    assert.equal(flag("--add-dir"), code());
+    assert.equal(claudeArgs().filter((item) => item === "--add-dir").length, 1);
+    assert.equal(JSON.parse(flag("--json-schema")).required.join(), "result,reason");
+    const entry = JSON.parse(readFileSync(seen, "utf8"));
+    assert.deepEqual([entry.session, entry.kind, entry.slug, entry.step], [flag("--session-id"), "task", SLUG, "implement p1"]);
+    assert.equal(readFileSync(sessionsPath(), "utf8"), readFileSync(seen, "utf8"), "one line per run");
+    assert.equal(value.log, join(env.XDG_STATE_HOME, "agentic-toolkit", "runs", `${SLUG}-${entry.session}.jsonl`));
+    assert.ok(existsSync(value.log));
+    assert.equal(JSON.parse(readFileSync(statusPath(), "utf8")).state, "implementing");
+    // The hook reads the same task and step from the prompt, so it records nothing twice.
+    const call = parsePrompt(flag("-p"));
+    assert.deepEqual([call.target, call.step, call.phase], [SLUG, "implement", 1]);
+    assert.ok(existsSync(join(ws.docs, ".agentic-toolkit/bin/factory/unattended.md")), "the rules are installed");
+  });
+
+  test("without --json a person reads the report and the outcome", () => {
+    const done = run([...commit(), mark(), answer("passed")]);
+    assert.equal(done.status, 0, done.stderr + done.stdout);
+    assert.match(done.stdout, /^task run: order-export, phase 1 "Export endpoint" of 05-plan-order-export\.md$/m);
+    assert.match(done.stdout, /^task run: order-export: passed, phases done: 1$/m);
+  });
+
+  test("a red check command and a tester that stays unsatisfied leave the phase open", () => {
+    for (const reason of ["Phase 1: npm test fails.", "Phase 1: the tester still finds an error after 2 rounds."]) {
+      git(code(), ["clean", "-qfd"], ws.env);
+      const value = outcome([change(), answer("failed", reason)], "check_failed");
+      assert.equal(value.reason, reason);
+      assert.deepEqual(value.phases, []);
+      assert.equal(parsePlanPhases(planText())[0].marked, false);
+    }
+  });
+
+  test("passed does not count without the check mark or with changes in the worktree", () => {
+    assert.match(outcome([...commit(), answer("passed")], "check_failed").reason, /phase 1 has no check mark/);
+    const ticked = outcome([mark(PLAN.replace("- [ ] Tests pass", "- [x] Tests pass")), answer("passed")], "check_failed");
+    assert.match(ticked.reason, /no check mark/);
+    git(ws.docs, ["checkout", "-q", "--", "."], ws.env);
+    const left = { write: [join(code(), "left.txt"), "x\n"] };
+    const dirty = outcome([left, mark(), answer("passed")], "check_failed");
+    assert.equal(dirty.reason, `the skill reported passed, but there are uncommitted changes in ${code()}`);
+    assert.deepEqual(dirty.phases, [1]);
+  });
+
+  test("blocked, a failed session and both kinds of empty quota", () => {
+    const blocked = outcome([answer("blocked", "Phase 1: no access to stage.")], "session_failed");
+    assert.equal(blocked.reason, "Phase 1: no access to stage.");
+    assert.match(outcome([{ exit: 1 }], "session_failed").reason, /ended without a result/);
+    assert.match(outcome([{ line: result() }], "session_failed").reason, /requested format/);
+    assert.match(outcome([answer("done")], "session_failed").reason, /requested format/);
+    const known = outcome([...quotaFar.slice(1).map((line) => ({ line })), { exit: 1 }], "quota");
+    assert.equal(known.resetsAt, new Date(1798157828000).toISOString());
+    const unknown = outcome([{ line: result({ is_error: true, api_error_status: 429 }) }, { exit: 1 }], "quota");
+    assert.equal(unknown.resetsAt, null);
+  });
+
+  test("a session over its time limit is a timeout", async () => {
+    writeFileSync(steps, JSON.stringify([{ sleep: 30_000 }]));
+    const value = await runImplement(ws.docs, SLUG, { phase: 1, sessionMinutes: 1 / 60 }, {
+      out: () => {}, session: { env, claude: join(ws.scratch, "bin", "claude") },
+    });
+    assert.equal(value.outcome, "timeout", JSON.stringify(value));
+    assert.match(value.reason, /session ended after/);
+  });
+});
+
+describe("task.ts run: a run that does not start", { skip: process.platform === "win32" }, () => {
+  function refused(reason, ...args) {
+    const status = readFileSync(statusPath(), "utf8");
+    const done = run([], ...args);
+    assert.equal(done.status, 2, done.stderr + done.stdout);
+    assert.match(done.stderr, reason);
+    assert.equal(claudeArgs(), null, "claude is not started");
+    assert.equal(existsSync(sessionsPath()), false);
+    assert.equal(readFileSync(statusPath(), "utf8"), status);
+  }
+
+  test("a phase with the check mark, changes in a worktree, a missing worktree", () => {
+    writeFileSync(planPath(), DONE);
+    refused(/phase 1 of .* already carries the check mark/, "--phase", "1");
+    writeFileSync(planPath(), PLAN);
+    writeFileSync(join(code(), "left.txt"), "x\n");
+    refused(new RegExp(`uncommitted changes in ${code()}`), "--phase", "1");
+    rmSync(join(code(), "left.txt"));
+    const moved = `${code()}-moved`;
+    spawnSync("mv", [code(), moved]);
+    try {
+      refused(/stopped by the check|worktree missing/, "--phase", "1");
+    } finally {
+      spawnSync("mv", [moved, code()]);
+    }
+  });
+});
+
+describe("task.ts run: plan or outline", { skip: process.platform === "win32" }, () => {
+  const outlinePath = () => join(ws.docs, "tasks", SLUG, OUTLINE_NAME);
+
+  test("the plan wins; only an outline gives /implement-outline; neither does not start", () => {
+    writeFileSync(outlinePath(), PLAN);
+    run([answer("failed", "no")], "--phase", "1");
+    assert.equal(flag("-p"), `/implement-plan tasks/${SLUG}/${PLAN_NAME} phase 1, unattended run`);
+
+    rmSync(planPath());
+    const done = run([{ write: [outlinePath(), DONE] }, ...commit(), answer("passed")], "--json");
+    assert.equal(done.status, 0, done.stderr + done.stdout);
+    assert.equal(flag("-p"), `/implement-outline tasks/${SLUG}/${OUTLINE_NAME} phase 1, unattended run`);
+    assert.deepEqual(JSON.parse(done.stdout).phases, [1]);
+
+    rmSync(outlinePath());
+    rmSync(argsFile);
+    const none = run([], "--phase", "1");
+    assert.equal(none.status, 2);
+    assert.match(none.stderr, /has no plan .* or structure outline/);
+    assert.equal(claudeArgs(), null);
+  });
+});

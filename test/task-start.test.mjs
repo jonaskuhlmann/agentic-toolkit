@@ -5,17 +5,14 @@
 // only with --print, and the in-process run (core/bin/task.ts, the source of the
 // installed copy) gets an injected spawn that records the call.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CHECK_EXIT, launchCommand, launchLine, parsePlanPhases, runStart, selectPhase } from "../core/bin/task.ts";
-import { git, gitEnv, makeRemote } from "./fixtures/workspace-repos.mjs";
+import { setupTaskWorkspace } from "./fixtures/task-workspace.mjs";
+import { git } from "./fixtures/workspace-repos.mjs";
 
-const BIN = fileURLToPath(new URL("../bin/agentic-toolkit.ts", import.meta.url));
 const USER = "Test User";
 const SLUG = "order-export";
 const PLAN_NAME = "05-plan-order-export.md";
@@ -96,51 +93,16 @@ let scratch;
 let env;
 let workspace;
 let docs;
+let task;
+let worktree;
 
-/**
- * The founder's workspace: Documentation Repo (committed and pushed), two own code
- * repositories, the task order-export bound to both on branch order-export, and a plan.
- */
+/** The founder's workspace with the task order-export and its plan. */
 function setupWorkspace() {
-  scratch = realpathSync(mkdtempSync(join(tmpdir(), "agentic-toolkit-start-")));
-  mkdirSync(join(scratch, "home"));
-  env = gitEnv(join(scratch, "home"));
-  const remotes = {
-    docs: makeRemote(scratch, "team-docs", env),
-    product: makeRemote(scratch, "product-a", env),
-    service: makeRemote(scratch, "service-b", env),
-  };
-  workspace = join(scratch, "team");
-  const url = (remote) => pathToFileURL(remote.bare).href;
-  const setup = spawnSync(process.execPath, [
-    BIN, workspace, "--host", "claude-code",
-    "--primary-repo", url(remotes.docs), "--primary-role", "documentation",
-    "--workspace-repo", `product-a=${url(remotes.product)}:own`,
-    "--workspace-repo", `service-b=${url(remotes.service)}:own`,
-    "--non-interactive", "--authorize",
-  ], { encoding: "utf8", env });
-  assert.equal(setup.status, 0, setup.stderr + setup.stdout);
-  docs = join(workspace, "repos", "team-docs");
-  git(docs, ["config", "user.name", USER], env);
-  mkdirSync(join(docs, "tasks", SLUG), { recursive: true });
-  assert.equal(task("status", SLUG, "--init").status, 0);
-  for (const repository of ["product-a", "service-b"]) {
-    const created = spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/worktree.ts"), SLUG, "--repo", repository], {
-      cwd: docs, encoding: "utf8", env,
-    });
-    assert.equal(created.status, 0, created.stderr + created.stdout);
-  }
-  writeFileSync(join(docs, "tasks", SLUG, PLAN_NAME), PLAN);
-  git(docs, ["add", "-A"], env);
-  git(docs, ["commit", "-q", "-m", "install and task"], env);
-  git(docs, ["push", "-q", "origin", "main"], env);
+  ({ scratch, env, workspace, docs, task, worktree } = setupTaskWorkspace({
+    slug: SLUG, user: USER, files: { [`tasks/${SLUG}/${PLAN_NAME}`]: PLAN },
+  }));
 }
 
-function task(...args) {
-  return spawnSync(process.execPath, [join(docs, ".agentic-toolkit/bin/task.ts"), ...args], { cwd: docs, encoding: "utf8", env });
-}
-
-const worktree = (repository) => join(workspace, "worktrees", repository, SLUG);
 const taskDir = () => join(docs, "tasks", SLUG);
 const planPath = () => join(taskDir(), PLAN_NAME);
 const statusText = () => readFileSync(join(taskDir(), "status.json"), "utf8");
@@ -355,8 +317,28 @@ describe("task.ts start: installed script", () => {
     assert.equal(task("status", "unplanned", "--init").status, 0);
     const unplanned = task("start", "unplanned", "--print");
     assert.equal(unplanned.status, 2);
-    assert.match(unplanned.stderr, /^task: tasks\/unplanned\/ has no plan \(NN-plan-<name>\.md\); write one with \/create-plan$/m);
+    assert.match(unplanned.stderr, /^task: tasks\/unplanned\/ has no plan \(NN-plan-<name>\.md\) or structure outline \(NN-structure-outline-<name>\.md\); write a plan with \/create-plan$/m);
     rmSync(join(docs, "tasks", "unplanned"), { recursive: true });
+  });
+
+  test("without a plan the latest structure outline is opened with /implement-outline; a plan wins", () => {
+    const outline = "06-structure-outline-order-export.md";
+    writeFileSync(join(taskDir(), outline), PLAN);
+    try {
+      const both = task("start", SLUG, "--print");
+      assert.equal(both.status, 0, both.stderr + both.stdout);
+      assert.match(both.stdout, /05-plan-order-export\.md with \/implement-plan\./);
+
+      rmSync(planPath());
+      const only = task("start", SLUG, "--print");
+      assert.equal(only.status, 0, only.stderr + only.stdout);
+      assert.match(only.stdout, /06-structure-outline-order-export\.md with \/implement-outline\./);
+      assert.match(only.stdout, /--name 'order-export: implement p2'/);
+      assert.match(only.stderr, /^ {2}✓ outline 06-structure-outline-order-export\.md, phase 2 /m);
+    } finally {
+      writeFileSync(planPath(), PLAN);
+      rmSync(join(taskDir(), outline));
+    }
   });
 
   test("the command line takes one slug, --phase <n> and --print; both belong to start only", () => {
@@ -364,8 +346,11 @@ describe("task.ts start: installed script", () => {
       [["start"], /start requires exactly one task slug/],
       [["start", SLUG, "--phase", "zero"], /--phase requires a phase number/],
       [["start", SLUG, "--fix"], /start takes only --phase and --print/],
-      [["check", SLUG, "--print"], /--phase and --print apply only to start/],
-      [["status", SLUG, "--phase", "2"], /--phase and --print apply only to start/],
+      [["check", SLUG, "--print"], /--phase applies only to start and run, --print only to start/],
+      [["status", SLUG, "--phase", "2"], /--phase applies only to start and run, --print only to start/],
+      [["start", SLUG, "--json"], /--json applies only to run/],
+      [["run"], /run requires exactly one task slug/],
+      [["run", SLUG, "--print"], /run takes only --phase and --json/],
     ]) {
       const result = task(...args);
       assert.equal(result.status, 2, args.join(" "));

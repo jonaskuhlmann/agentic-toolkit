@@ -1,5 +1,5 @@
 // Files of the installed scripts: each entry core/bin/<name>.ts with its module folder
-// core/bin/<name>/. The folder shared/ belongs to every entry and ships with task.
+// core/bin/<name>/. The folders shared/ and factory/ have no entry and ship with task.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,7 +20,7 @@ export function allScriptOutputs(): Map<string, Buffer> {
 export function scriptOutputs(...names: string[]): Map<string, Buffer> {
   const files = names.flatMap((name) => [
     ...(existsSync(join(SOURCE, `${name}.ts`)) ? [`${name}.ts`] : []),
-    ...(existsSync(join(SOURCE, name)) ? readdirSync(join(SOURCE, name)).filter((file) => file.endsWith(".ts")).sort().map((file) => `${name}/${file}`) : []),
+    ...(existsSync(join(SOURCE, name)) ? readdirSync(join(SOURCE, name)).filter((file) => /\.(ts|md)$/.test(file)).sort().map((file) => `${name}/${file}`) : []),
   ]);
   return new Map(files.map((file): [string, Buffer] => [scriptPath(file), readFileSync(join(SOURCE, ...file.split("/")))]));
 }

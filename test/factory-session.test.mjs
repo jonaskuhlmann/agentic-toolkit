@@ -78,6 +78,10 @@ describe("runSession", () => {
     assert.equal(outcome.sessionId, init.session_id);
     assert.equal(calls[0].options.cwd, root);
     assert.equal(calls[0].options.stdio[0], "ignore");
+    const rules = readFileSync(new URL("../core/bin/factory/unattended.md", import.meta.url), "utf8");
+    for (const flag of ["--append-system-prompt", "--append-subagent-system-prompt"]) {
+      assert.equal(calls[0].args[calls[0].args.indexOf(flag) + 1], rules, flag);
+    }
     assert.equal(existsSync(calls[0].options.env.GH_CONFIG_DIR), false, "temporary folder removed");
     const log = readFileSync(input.log, "utf8");
     const entries = log.trim().split("\n").map((line) => JSON.parse(line));

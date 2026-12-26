@@ -4,13 +4,21 @@
 //   { stderr: "…" }  print to stderr                          session, write its pid to file
 //   { exit: code }   end now                 { ignoreTerm: true }  survive SIGTERM
 //   { pid: file }    write the own pid to file
-import { spawn } from "node:child_process";
+//   { write: [file, text] }          write a file
+//   { run: [program, ...args] }      run a command; exit 9 if it fails
+import { spawn, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 for (const step of JSON.parse(process.argv[2])) {
   if (step.line) process.stdout.write(`${JSON.stringify(step.line)}\n`);
   if (step.text) process.stdout.write(`${step.text}\n`);
   if (step.stderr) process.stderr.write(`${step.stderr}\n`);
+  if (step.write) writeFileSync(step.write[0], step.write[1]);
+  if (step.run) {
+    const [program, ...args] = step.run;
+    const done = spawnSync(program, args, { stdio: ["ignore", "ignore", "inherit"] });
+    if (done.status !== 0) process.exit(9);
+  }
   if (step.pid) writeFileSync(step.pid, String(process.pid));
   if (step.ignoreTerm) process.on("SIGTERM", () => {});
   if (step.detach) {

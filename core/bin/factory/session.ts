@@ -5,7 +5,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -31,7 +31,8 @@ export type SessionOutcome =
   /** The reset lies beyond quotaWaitMinutes; null if Claude did not name it. */
   | { outcome: "quota"; reason: string; resetsAt: Date | null };
 
-export type SessionResult = {
+/** What is known about a session, however it ended. */
+export type SessionInfo = {
   /** Without waiting for quota. */
   minutes: number;
   waitedMinutes: number;
@@ -40,7 +41,9 @@ export type SessionResult = {
   denials: string[];
   sessionId: string | null;
   log: string;
-} & SessionOutcome;
+};
+
+export type SessionResult = SessionInfo & SessionOutcome;
 
 export type SessionDeps = {
   spawn: (command: string, args: string[], options: {
@@ -54,6 +57,7 @@ export type SessionDeps = {
 
 type Ending = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
 
+const RULES = new URL("unattended.md", import.meta.url);
 const OUTPUT_GRACE_MS = 2_000;
 const MINUTE = 60_000;
 const minutes = (ms: number) => Math.round((ms / MINUTE) * 100) / 100;
@@ -130,7 +134,8 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     mkdirSync(ghConfigDir);
     writeBlockedPrograms(blockedDir);
     const sessionKey = randomUUID();
-    const command = sessionCommand(request, { env, sessionKey, ghConfigDir, blockedDir, ...(claude && { claude }) });
+    const rules = readFileSync(RULES, "utf8");
+    const command = sessionCommand(request, { env, sessionKey, ghConfigDir, blockedDir, rules, ...(claude && { claude }) });
     note({ event: "start", command: command.command, args: command.args, cwd: command.cwd, ports: command.env.FACTORY_PORTS });
     const { ending, expired, stopped, time, stderr } = await runClaude(command, `${SESSION_VARIABLE}=${sessionKey}`);
     const result = finish(stopped

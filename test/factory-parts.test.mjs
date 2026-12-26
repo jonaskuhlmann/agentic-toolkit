@@ -18,7 +18,7 @@ const request = (extra = {}) => ({
 });
 
 describe("command", () => {
-  const context = { env: {}, sessionKey: "key", ghConfigDir: "/empty", blockedDir: "/blocked" };
+  const context = { env: {}, sessionKey: "key", ghConfigDir: "/empty", blockedDir: "/blocked", rules: "the rules" };
 
   test("arguments: prompt before --add-dir, absolute settings path", () => {
     const { command, args, cwd } = sessionCommand(request({ agent: "reviewer", schema: { type: "object" } }), context);
@@ -27,8 +27,15 @@ describe("command", () => {
     assert.deepEqual(args, [
       "-p", "do it", "--permission-mode", "auto", "--permission-prompts", "none",
       "--settings", "/docs/.claude/factory.settings.json", "--strict-mcp-config", "--output-format", "stream-json", "--verbose",
+      "--append-system-prompt", "the rules", "--append-subagent-system-prompt", "the rules",
       "--agent", "reviewer", "--json-schema", '{"type":"object"}', "--add-dir", "/w/a", "--add-dir", "/w/b",
     ]);
+  });
+
+  test("model, name and session id of the caller", () => {
+    const { args } = sessionCommand(request({ model: "opus", name: "t: implement p1", sessionId: "id-1" }), context);
+    assert.deepEqual(args.slice(args.indexOf("--model"), args.indexOf("--add-dir")),
+      ["--model", "opus", "--name", "t: implement p1", "--session-id", "id-1"]);
   });
 
   test("the environment is an allow list", () => {
@@ -38,7 +45,7 @@ describe("command", () => {
     };
     assert.deepEqual(sessionCommand(request({ slot: 3 }), { ...context, env }).env, {
       HOME: "/home/x", PATH: ["/blocked", "/bin"].join(delimiter), LC_ALL: "C.UTF-8", PORT: "42300", FACTORY_PORTS: "42300-42399",
-      COMPOSE_PROJECT_NAME: "factory-key",
+      COMPOSE_PROJECT_NAME: "factory-key", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
       CLAUDE_CODE_RETRY_WATCHDOG: "1", CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS: "18000000",
       GH_CONFIG_DIR: "/empty", GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: "false", FACTORY_SESSION: "key",
     });

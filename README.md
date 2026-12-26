@@ -272,6 +272,7 @@ none. In addition:
 | `.agentic-toolkit/worktree.json` | shared, commit it | confirmed bootstrap `copy` files and `commands` |
 | `.agentic-toolkit/bin/worktree.ts` | shared, commit it | creates a task worktree |
 | `.agentic-toolkit/bin/task.ts` | shared, commit it | reads and advances `tasks/<slug>/status.json` and binds code repositories, installed by every setup |
+| `.agentic-toolkit/bin/factory/` | shared, commit it | starts Claude Code without a person present, for [`task.ts run`](#unattended-run); installed with `task.ts` |
 | `<host-dir>/worktrees/.gitignore` | personal, ignores itself | `*`, only for the `repo` location |
 | `.agentic-toolkit/workspace.json` | shared, commit it | repository list, only for the `workspace` location |
 | `.agentic-toolkit/bin/workspace.ts` | shared, commit it | workspace sync, lock and status, only for `workspace` |
@@ -282,8 +283,8 @@ none. In addition:
 
 Each script in `.agentic-toolkit/bin/` is an entry file with a folder of modules
 beside it (`task/`, `workspace/`, `worktree/`); `shared/` holds the modules they
-have in common and is installed with `task.ts`. Commit these folders with the
-scripts.
+have in common and `factory/` the modules of the [unattended run](#unattended-run);
+both are installed with `task.ts`. Commit these folders with the scripts.
 
 Setup adds `.agentic-toolkit/local.json` to `.gitignore` (shown as a diff for
 approval) and checks with `git check-ignore` that it is ignored before writing
@@ -1049,8 +1050,10 @@ bun .agentic-toolkit/bin/task.ts start order-export
 
 1. The command runs the [Task Sync Check](#task-sync-check). A hard mismatch
    stops it before anything opens.
-2. It takes the latest plan, `tasks/<slug>/NN-plan-<name>.md`, and its
-   current phase. That is the first `## Phase N:` section with an unchecked
+2. It takes the latest plan, `tasks/<slug>/NN-plan-<name>.md`, or, in a task
+   without a plan, the latest structure outline
+   `NN-structure-outline-<name>.md`, which `/implement-outline` implements. It
+   takes its current phase. That is the first `## Phase N:` section with an unchecked
    box, or the phase given with `--phase N`. A phase is finished when every
    box is checked or its title carries ✅.
 3. Every repository on the phase's `Repositories:` line must be bound to the
@@ -1099,6 +1102,42 @@ worktrees are attached:
   without a path prompt has not been runtime-tested yet; see
   `docs/host-compatibility.md`. If a host asks for confirmation per edit, that
   is recorded there.
+
+### Unattended Run
+
+`run` implements one phase while nobody is there (Claude Code only):
+
+```text
+bun .agentic-toolkit/bin/task.ts run order-export [--phase N] [--json]
+```
+
+It takes the same document and phase as `start`: without `--phase` the first
+open one. It starts one Claude Code session with Opus, the phase worktrees
+attached and the prompt `/implement-plan tasks/<slug>/<plan> phase <N>,
+unattended run` (`/implement-outline` for an outline). Every session gets the
+rules of `factory/unattended.md`: ask nothing, commit on the task branch only,
+never push or open a pull request, do not commit the task folder. The session
+needs `.claude/factory.settings.json` with a deny list; without it the run
+ends as `session_failed`. The implement skills do not yet have rules of their
+own for a run without a person.
+
+The run does not start, and ends with exit 2, when the sync check blocks, the
+phase already carries ✅ or a phase worktree has uncommitted changes. Otherwise
+the state moves to `implementing`, the session is linked to the task in
+`sessions.jsonl` and the run ends with one of five outcomes:
+
+| Outcome | Meaning |
+| --- | --- |
+| `passed` | the skill reports passed, the phase title carries ✅ and the worktrees are clean |
+| `check_failed` | the skill reports failed, or reports passed without ✅ or with uncommitted changes |
+| `session_failed` | the session failed, or the skill reports that it is blocked |
+| `timeout` | the session ran for 120 minutes, not counting the wait for quota |
+| `quota` | the usage limit resets later than 300 minutes of waiting; the reset time is named if known |
+
+The exit code is 0 for `passed` and 1 for the other four. With `--json` stdout
+holds only the result and the report goes to stderr. The log of each session
+lies under `~/.local/state/agentic-toolkit/runs/`, outside every repository,
+because it holds the output of the commands the session ran.
 
 ## Approvals, Updates and Conflicts
 
@@ -1187,6 +1226,7 @@ bun .agentic-toolkit/bin/task.ts status <slug> [--init] [--state STATE] [--respo
 bun .agentic-toolkit/bin/task.ts bind <slug> <repository> [--branch BRANCH] [--rebind]
 bun .agentic-toolkit/bin/task.ts check <slug> [--fix]
 bun .agentic-toolkit/bin/task.ts start <slug> [--phase N] [--print]
+bun .agentic-toolkit/bin/task.ts run <slug> [--phase N] [--json]
 bun .agentic-toolkit/bin/task.ts list
 ```
 
@@ -1243,6 +1283,12 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
+- **`task.ts run <slug> [--phase N] [--json]` implements a phase unattended.**
+  It starts one Claude Code session with the implement skill and reports
+  `passed`, `check_failed`, `session_failed`, `timeout` or `quota`. Setup now
+  installs `.agentic-toolkit/bin/factory/` with `task.ts`.
+- **`task.ts start` and `run` also read structure outlines.** A task without a
+  plan opens its latest outline with `/implement-outline`.
 - **`task.ts list` shows the pull request of a task's branch.** A task bound to
   repositories and a branch gets `[PR #45 merged]`, `[PR #7 open]`, `[PR #8
   draft]`, `[PR #9 closed]`, `[no PR]` or `[PR unknown]` at the end of its line,
@@ -1394,8 +1440,7 @@ explicitly approved step. Checks and their limits are listed in
 `core/bin`, `task.ts`, `workspace.ts` and `worktree.ts` are the entry files,
 each with its modules in the folder of the same name, and `shared/` imports from
 none of those folders. `factory/` starts Claude Code without a person present
-(`session.ts`). No installed script uses it yet, so the installer does not ship
-it. In `lib`, `setup/` holds the steps of the setup flow (`run.ts` starts them)
+(`session.ts`, with the rules in `unattended.md`) and ships with `task.ts`. In `lib`, `setup/` holds the steps of the setup flow (`run.ts` starts them)
 and `state/` holds the records, approvals and writes of `managed.json`. No
 script in `bin/`, `lib/` or `core/bin/` may have more than 500 lines.
 

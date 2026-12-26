@@ -6,12 +6,16 @@ import { TaskError } from "./errors.ts";
 
 export type PlanPhase = {
   number: number; title: string; done: boolean;
+  /** The title carries the check mark; done is also true when every box is checked. */
+  marked: boolean;
   repositories: string[] | null; verification: { repository: string; command: string }[];
 };
 /** A phase while its section is read; done is derived from the check mark and boxes. */
-type OpenPhase = Omit<PlanPhase, "done"> & { marked: boolean; boxes: number; open: number };
+type OpenPhase = Omit<PlanPhase, "done"> & { boxes: number; open: number };
 
 export const PLAN_ARTIFACT = /^(\d{2,})-plan(?:-[^/\\]*)?\.md$/;
+
+export const OUTLINE_ARTIFACT = /^(\d{2,})-structure-outline(?:-[^/\\]*)?\.md$/;
 
 export const PHASE_HEADING = /^##\s+(?:(\u2705)\s*)?Phase\s+(\d+)\s*:\s*(.*?)\s*$/;
 
@@ -21,18 +25,30 @@ export const REPOSITORIES_LINE = /^Repositories:\s*(.*?)\s*$/;
 
 export const VERIFICATION_ITEM = /^\s*(?:[-*]\s+)?([A-Za-z0-9][A-Za-z0-9._-]*):\s+(.+?)\s*$/;
 
+function latestArtifact(taskDirectory: string, pattern: RegExp) {
+  const artifacts = readdirSync(taskDirectory)
+    .filter((name) => pattern.test(name) && isRegularFile(join(taskDirectory, name)))
+    .sort((a, b) => Number(pattern.exec(a)?.[1]) - Number(pattern.exec(b)?.[1]) || a.localeCompare(b));
+  return artifacts.at(-1) ?? null;
+}
+
 /** The latest numbered plan artifact (NN-plan-*.md) of a task directory, or null. */
-export function latestPlan(taskDirectory: string) {
-  const plans = readdirSync(taskDirectory)
-    .filter((name) => PLAN_ARTIFACT.test(name) && isRegularFile(join(taskDirectory, name)))
-    .sort((a, b) => Number(PLAN_ARTIFACT.exec(a)?.[1]) - Number(PLAN_ARTIFACT.exec(b)?.[1]) || a.localeCompare(b));
-  return plans.at(-1) ?? null;
+export const latestPlan = (taskDirectory: string) => latestArtifact(taskDirectory, PLAN_ARTIFACT);
+
+export type PhaseDocument = { name: string; kind: "plan" | "outline" };
+
+/** What the phases are read from: the latest plan, without one the latest structure outline. */
+export function phaseDocument(taskDirectory: string): PhaseDocument | null {
+  const plan = latestPlan(taskDirectory);
+  if (plan) return { name: plan, kind: "plan" };
+  const outline = latestArtifact(taskDirectory, OUTLINE_ARTIFACT);
+  return outline ? { name: outline, kind: "outline" } : null;
 }
 
 export const unquote = (text: string) => text.trim().replace(/^`(.*)`$/, "$1").trim();
 
 /**
- * The phases of a plan.
+ * The phases of a plan or a structure outline.
  * A phase runs from its `## Phase N: title` heading to the next level 1 or 2 heading;
  * fenced code blocks are skipped. It is done when its title carries a check mark, or
  * when it has checkboxes and none is unchecked. repositories is null without a
@@ -94,7 +110,7 @@ export function parsePlanPhases(text: string): PlanPhase[] {
     if (/^Verification:\s*$/.test(line)) verifying = { items: 0 };
   }
   return phases.map(({ number, title, marked, boxes, open, repositories, verification }) => ({
-    number, title, done: marked || (boxes > 0 && open === 0), repositories, verification,
+    number, title, marked, done: marked || (boxes > 0 && open === 0), repositories, verification,
   }));
 }
 
