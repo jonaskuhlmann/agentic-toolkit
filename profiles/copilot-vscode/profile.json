@@ -14,6 +14,14 @@
       "source": "core/skills/setup"
     },
     {"name": "show-me", "source": "core/skills/show-me"},
+    {
+      "name": "okf-generate",
+      "source": "core/skills/okf-generate"
+    },
+    {
+      "name": "okf-consume",
+      "source": "core/skills/okf-consume"
+    },
     {"name": "configure-workspaces", "source": "core/skills/configure-workspaces"},
     {"name": "create-research-questions", "source": "core/skills/create-research-questions"},
     {"name": "iterate-research-questions", "source": "core/skills/iterate-research-questions"},

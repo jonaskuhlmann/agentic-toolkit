@@ -7,9 +7,9 @@ documented `name`, `description`, and `developer_instructions` fields. Evidence
 URLs, redirected documentation destinations, sections, date, and limits are in
 `profile.json`.
 
-The default includes 27 skills, including user-invoked `show-me`, local
-`configure-workspaces` and `setup-worktree`, and seven roles (87 files);
-`--no-worktree` leaves out `setup-worktree` (86 files). Configuration alone
+The default includes 29 skills, including user-invoked `show-me`, local
+`configure-workspaces` and `setup-worktree`, and seven roles (96 files);
+`--no-worktree` leaves out `setup-worktree` (95 files). Configuration alone
 creates no worktree; the existing local preferences and CLI permission/privacy
 gates remain in force.
 

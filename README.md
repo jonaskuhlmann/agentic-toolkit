@@ -73,7 +73,7 @@ apply are left out:
    copies go?`), further workspace repositories, and the steps that prepare new
    working copies, detected in the real checkout created in the previous step;
    see [Worktree Bootstrap](#worktree-bootstrap).
-6. **Toolkit files**: new files are summarized by area (for example "27 skills,
+6. **Toolkit files**: new files are summarized by area (for example "29 skills,
    7 roles, 4 settings files, 2 scripts"; more than five new files) and
    `Show the details?` lists them on request. Every change of an existing file
    is shown as a diff with before/after SHA-256 hashes and needs its own
@@ -259,9 +259,9 @@ escape sequences. Every step has a flag, so all flows also run with
 | Copilot in VS Code | `.github/skills/<name>/` | `.github/agents/<name>.agent.md` | `.github/worktrees/` |
 | Codex CLI | `.agents/skills/<name>/` | `.codex/agents/<name>.toml` | `.codex/worktrees/` |
 
-Setup installs 27 skills (including `setup-worktree`) and seven roles, 87
-generated files per host (Claude Code also gets `use-task`: 28 skills, 88
-files); with `--no-worktree` it installs 26 skills (86 files, 87 for Claude
+Setup installs 29 skills (including `setup-worktree`) and seven roles, 96
+generated files per host (Claude Code also gets `use-task`: 30 skills, 97
+files); with `--no-worktree` it installs 28 skills (95 files, 96 for Claude
 Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
 except `implementer-agent`, see [Hosts and Limits](#hosts-and-limits)); Copilot
 and Codex role files carry none. In addition:
@@ -630,6 +630,25 @@ names as fixed to the new execution, and records the retested run in
 `retest_of`. Earlier run records stay unchanged. `run-acceptance` carries its
 own copies of the contract and adapter references; a test keeps them
 identical.
+
+## Knowledge Skills
+
+Two skills keep a team's knowledge in the
+[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
+(OKF v0.3), a directory of Markdown files with YAML frontmatter:
+
+| Skill | Use |
+| --- | --- |
+| `okf-generate` | Knowledge in: finds duplicates, writes or updates a concept, its `index.md` and `log.md` entries, and validates the bundle |
+| `okf-consume` | Knowledge out: answers a question from the bundle with its sources, their status and freshness; reads only |
+
+Both read the bundle's own rules first, for example `templates/README.md`, and
+these win over the skill. Setup creates no bundle: without one, `okf-generate`
+proposes a root and a small tree and waits for approval.
+
+The scripts `scan.py` and `validate.py` need Python 3.9 or later and PyYAML;
+setup does not check or install either. Without them the skills read the
+`index.md` files and check the rules by hand.
 
 ## Who Runs Which Skill
 
@@ -1328,6 +1347,13 @@ terminals, Windows consoles and macOS is untested.
   outside `task.ts run`.
 - **`task.ts start` and `run` also read structure outlines.** A task without a
   plan opens its latest outline with `/implement-outline`.
+- **New skills `okf-generate` and `okf-consume`.** Every setup installs them on
+  all hosts: one writes knowledge into an
+  [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
+  bundle, the other answers questions from it. They are modified copies of
+  Google's skills and follow the bundle's own rules first. Their scripts need
+  Python 3.9 with PyYAML. Setup now installs 30 skills for Claude Code (29 for
+  Copilot and Codex). See [Knowledge Skills](#knowledge-skills).
 - **`task.ts list` shows the pull request of a task's branch.** A task bound to
   repositories and a branch gets `[PR #45 merged]`, `[PR #7 open]`, `[PR #8
   draft]`, `[PR #9 closed]`, `[no PR]` or `[PR unknown]` at the end of its line,
@@ -1353,7 +1379,7 @@ terminals, Windows consoles and macOS is untested.
   <slug|number>` links a session to a task or project, the new `/use-task`
   skill (Claude Code only) calls it, and a `PreToolUse` entry for the `Skill`
   tool catches skills Claude starts itself. The name follows with the next
-  prompt. Setup installs 28 skills for Claude Code (27 for Copilot and Codex).
+  prompt.
 - **`task.ts start` names and links its Claude Code session.** The session
   opens as `<task-slug>: implement p<N>` with a session id chosen by `start`,
   and the link to the task is recorded before the start, so it works without

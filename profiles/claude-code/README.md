@@ -5,9 +5,9 @@ Skills generate beneath `.claude/skills/<name>/`; role files generate beneath
 frontmatter for skill and subagent metadata; subagents also get `model`.
 Evidence URLs, sections, date, and limits are recorded in `profile.json`.
 
-The default includes 28 skills, including user-invoked `show-me` and
+The default includes 30 skills, including user-invoked `show-me` and
 `use-task`, local `configure-workspaces` and `setup-worktree`, and seven roles
-(88 files); `--no-worktree` leaves out `setup-worktree` (87 files). Configuration alone
+(97 files); `--no-worktree` leaves out `setup-worktree` (96 files). Configuration alone
 creates no worktree; the existing local preferences and CLI permission/privacy
 gates remain in force.
 
