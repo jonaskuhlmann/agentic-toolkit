@@ -1,6 +1,7 @@
 // runSession is the only place that starts Claude without a person present. It applies the
-// factory's deny list, environment, ports and time limit, waits for quota inside the
-// session and leaves no process behind. Expected failures are results, not exceptions.
+// factory's deny list, environment, ports and time limits, watches the caller's progress
+// value, waits for quota inside the session and leaves no process behind. Expected
+// failures are results, not exceptions.
 
 import { spawn as nodeSpawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -20,7 +21,7 @@ import type { SessionState } from "./events.ts";
 import { GROUP, endClaude, endRest, killAll } from "./processes.ts";
 import { enter, stoppedBy } from "./shutdown.ts";
 import { startTimeLimit, systemClock } from "./time-limit.ts";
-import type { Clock } from "./time-limit.ts";
+import type { Clock, Limit } from "./time-limit.ts";
 
 export type { SessionRequest } from "./command.ts";
 
@@ -59,6 +60,7 @@ type Ending = { code: number | null; signal: NodeJS.Signals | null; error?: Erro
 
 const RULES = new URL("unattended.md", import.meta.url);
 const OUTPUT_GRACE_MS = 2_000;
+const PROGRESS_MS = 15_000;
 const MINUTE = 60_000;
 const minutes = (ms: number) => Math.round((ms / MINUTE) * 100) / 100;
 const firstLine = (value: unknown) => (typeof value === "string" ? value.trim().split("\n")[0].slice(0, 300) : "");
@@ -78,9 +80,57 @@ function eachLine(stream: NodeJS.ReadableStream | null, onLine: (line: string) =
   });
 }
 
-function outcomeOf(state: SessionState, ending: Ending, expired: boolean, request: SessionRequest, stderr: string): SessionOutcome {
+/**
+ * Read the progress value every 15 seconds and report each change. stop() ends the reading,
+ * finish() reads a last time and waits for every onChange.
+ */
+function watchProgress(
+  progress: SessionRequest["progress"], clock: Clock, changed: () => void, failed: (error: unknown) => void,
+) {
+  /** JSON of the last value that could be read. */
+  let last: string | undefined;
+  let calls = Promise.resolve();
+  let cancel = () => {};
+  const check = () => {
+    if (!progress) return;
+    try {
+      const value = progress.read();
+      const text = JSON.stringify(value);
+      if (last !== undefined && text !== last) {
+        changed();
+        calls = calls.then(() => progress.onChange?.(value)).catch(failed);
+      }
+      last = text;
+    } catch {
+      // Unreadable now, for example half written: nothing changed.
+    }
+  };
+  const next = () => {
+    cancel = clock.after(PROGRESS_MS, () => {
+      check();
+      next();
+    });
+  };
+  check();
+  if (progress) next();
+  return {
+    stop: () => cancel(),
+    async finish() {
+      cancel();
+      check();
+      await calls;
+    },
+  };
+}
+
+function outcomeOf(state: SessionState, ending: Ending, expired: Limit | null, request: SessionRequest, stderr: string): SessionOutcome {
   const { result } = state;
-  if (expired) return { outcome: "timeout", reason: `session ended after ${request.limits.sessionMinutes} minutes` };
+  const { sessionMinutes, idleMinutes } = request.limits;
+  if (expired === "idle") return { outcome: "timeout", reason: `idle limit: session ended after ${idleMinutes} minutes without output` };
+  if (expired) {
+    const without = request.progress ? " without progress" : "";
+    return { outcome: "timeout", reason: `time limit: session ended after ${sessionMinutes} minutes${without}` };
+  }
   if (ending.error) return { outcome: "session_failed", reason: `cannot start claude: ${ending.error.message}` };
   if (!result) {
     const how = ending.signal ? `signal ${ending.signal}` : `exit ${ending.code}`;
@@ -141,7 +191,10 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     const result = finish(stopped
       ? { outcome: "session_failed", reason: `stopped by ${stopped}` }
       : outcomeOf(state, ending, expired, request, stderr), time);
-    note({ event: "end", ...result, exit: ending.code, signal: ending.signal, version: state.version });
+    note({
+      event: "end", ...result, longestSilenceMinutes: minutes(time.longestSilence),
+      exit: ending.code, signal: ending.signal, version: state.version,
+    });
     return result;
   } finally {
     closeSync(logFile);
@@ -164,30 +217,41 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
         removeFolder();
       },
     });
+    let limit: ReturnType<typeof startTimeLimit> | undefined;
+    // Read before the start, so that the first value is the one Claude found.
+    const watch = watchProgress(request.progress, clock, () => limit?.restart(),
+      (error) => note({ event: "progress_failed", reason: errorMessage(error) }));
     try {
       child = spawn(command, args, { cwd, env: childEnv, detached: GROUP, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       // Bun and Node report a missing program or folder partly by throwing.
       const failure = error instanceof Error ? error : new Error(errorMessage(error));
-      return { ending: { code: null, signal: null, error: failure }, expired: false, stopped, time: { active: 0, waited: 0 }, stderr: "" };
+      watch.stop();
+      const time = { active: 0, waited: 0, longestSilence: 0 };
+      return { ending: { code: null, signal: null, error: failure }, expired: null, stopped, time, stderr: "" };
     }
-    let expired = false;
+    let expired: Limit | null = null;
     let stderr = "";
-    const limit = startTimeLimit(clock, request.limits.sessionMinutes * MINUTE, () => {
-      expired = true;
-      note({ event: "time_limit" });
+    const { sessionMinutes, idleMinutes } = request.limits;
+    const timer = startTimeLimit(clock, { sessionMs: sessionMinutes * MINUTE, idleMs: idleMinutes * MINUTE }, (which) => {
+      expired = which;
+      note({ event: "time_limit", limit: which });
       void endClaude(child, clock);
     });
+    limit = timer;
     eachLine(child.stdout, (line) => {
+      // Every line counts, also those of subagents (parent_tool_use_id) and their progress.
+      timer.output();
       logLine(line);
       const event = parseEvent(line);
       if (!event) return;
       applyEvent(state, event);
       const pause = quotaPause(state, event);
-      if (pause === null) limit.resume();
-      else limit.pause(pause);
+      if (pause === null) timer.resume();
+      else timer.pause(pause);
     });
     eachLine(child.stderr, (line) => {
+      timer.output();
       stderr = line.trim().slice(0, 300);
       note({ event: "stderr", line });
     });
@@ -196,7 +260,8 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
       child.once("error", (error) => { if (child.pid === undefined) done({ code: null, signal: null, error }); });
       child.once("exit", (code, signal) => done({ code, signal }));
     });
-    const time = limit.stop();
+    const time = timer.stop();
+    watch.stop();
     const left = await endRest(entry, clock);
     if (left.length) note({ event: "processes_left", pids: left });
     const problem = ending.error ? null : await removeContainers(childEnv);
@@ -205,6 +270,8 @@ export async function runSession(request: SessionRequest, deps: Partial<SessionD
     if (!ending.error) await Promise.race([closed, new Promise<void>((done) => { clock.after(OUTPUT_GRACE_MS, done); })]);
     child.stdout?.destroy();
     child.stderr?.destroy();
+    // Nothing of the session runs any more: a check mark set just before the end counts.
+    await watch.finish();
     return { ending, expired, stopped, time, stderr };
   }
 }

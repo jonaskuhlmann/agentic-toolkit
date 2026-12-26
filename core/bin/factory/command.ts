@@ -15,7 +15,15 @@ export type SessionRequest = {
   worktrees: string[];
   /** From 1; decides the ports. */
   slot: number;
-  limits: { sessionMinutes: number; quotaWaitMinutes: number };
+  /** sessionMinutes starts again with progress, idleMinutes with any output; quota waits count for neither. */
+  limits: { sessionMinutes: number; idleMinutes: number; quotaWaitMinutes: number };
+  /** A value the session reads every 15 seconds; a change is progress. */
+  progress?: {
+    /** May throw while the session writes what is read; that counts as unchanged. */
+    read: () => unknown;
+    /** Called in order, never twice at once; the result of the session waits for it. */
+    onChange?: (value: unknown) => void | Promise<void>;
+  };
   /** Log file (JSON lines); the caller picks the place. */
   log: string;
   /** Default: <cwd>/.claude/factory.settings.json */
@@ -64,7 +72,8 @@ export const settingsPath = (request: SessionRequest) =>
 export function checkRequest({ prompt, slot, limits }: SessionRequest) {
   if (!prompt.trim() || prompt.startsWith("-")) throw new FactoryError("prompt must not be empty or start with -");
   if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT) throw new FactoryError(`slot must be 1 to ${MAX_SLOT}: ${slot}`);
-  for (const [name, value] of Object.entries(limits)) {
+  for (const name of ["sessionMinutes", "idleMinutes", "quotaWaitMinutes"] as const) {
+    const value = limits[name];
     if (!Number.isFinite(value) || value <= 0) throw new FactoryError(`${name} must be a positive number: ${value}`);
   }
 }

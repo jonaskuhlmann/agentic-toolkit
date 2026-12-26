@@ -22,5 +22,5 @@ if (then === "throw" || then === "exit") {
 }
 // No top-level await: Bun would hold an uncaught error back until it ends.
 runSession({
-  prompt: "x", cwd: root, worktrees: [], slot: 1, limits: { sessionMinutes: 5, quotaWaitMinutes: 5 }, log: join(root, "log.jsonl"),
+  prompt: "x", cwd: root, worktrees: [], slot: 1, limits: { sessionMinutes: 5, idleMinutes: 5, quotaWaitMinutes: 5 }, log: join(root, "log.jsonl"),
 }, { spawn: (_command, _args, options) => spawn(process.execPath, [FAKE, steps], options) }).then((result) => console.log(JSON.stringify(result)));

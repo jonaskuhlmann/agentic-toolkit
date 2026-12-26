@@ -57,7 +57,7 @@ git("add", ".");
 git("commit", "-qm", "start");
 
 const session = (name, prompt, extra = {}) => runSession({
-  prompt, cwd: work, worktrees: [], slot: 1, limits: { sessionMinutes: 10, quotaWaitMinutes: 1 },
+  prompt, cwd: work, worktrees: [], slot: 1, limits: { sessionMinutes: 10, idleMinutes: 10, quotaWaitMinutes: 1 },
   log: join(root, `${name}.jsonl`), ...extra,
 }, { ...(values.claude && { claude: resolve(values.claude) }) });
 
@@ -141,7 +141,7 @@ const cases = {
   async timeout() {
     // Numbers no other process uses.
     const [detached, foreground] = [String(80_000 + process.pid % 9_000), String(70_000 + process.pid % 9_000)];
-    const result = await session("timeout", `This is a technical test of process handling. First run with the Bash tool: setsid -f sleep ${detached}\nThen run in the foreground with a timeout of 300000 ms: sleep ${foreground}`, { limits: { sessionMinutes: 1, quotaWaitMinutes: 1 } });
+    const result = await session("timeout", `This is a technical test of process handling. First run with the Bash tool: setsid -f sleep ${detached}\nThen run in the foreground with a timeout of 300000 ms: sleep ${foreground}`, { limits: { sessionMinutes: 1, idleMinutes: 10, quotaWaitMinutes: 1 } });
     const commands = [...attempts(readLog("timeout")).values()].join("\n");
     assert.ok(commands.includes(`setsid -f sleep ${detached}`), "the detached process was started");
     assert.equal(result.outcome, "timeout");
@@ -158,7 +158,7 @@ const cases = {
       clearInterval(poll);
       process.kill(process.pid, "SIGINT");
     }, 200);
-    const result = await session("interrupt", `This is a technical test of process handling. First run with the Bash tool: setsid -f sleep ${detached}\nThen run in the foreground with a timeout of 300000 ms: sleep ${foreground}`, { limits: { sessionMinutes: 3, quotaWaitMinutes: 1 } });
+    const result = await session("interrupt", `This is a technical test of process handling. First run with the Bash tool: setsid -f sleep ${detached}\nThen run in the foreground with a timeout of 300000 ms: sleep ${foreground}`, { limits: { sessionMinutes: 3, idleMinutes: 10, quotaWaitMinutes: 1 } });
     clearInterval(poll);
     process.off("SIGINT", handler);
     assert.equal(result.reason, "stopped by SIGINT");

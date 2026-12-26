@@ -1106,16 +1106,22 @@ worktrees are attached:
 
 ### Unattended Run
 
-`run` implements one phase while nobody is there (Claude Code only):
+`run` implements the open phases of a task while nobody is there (Claude Code
+only):
 
 ```text
 bun .agentic-toolkit/bin/task.ts run order-export [--phase N] [--json]
 ```
 
-It takes the same document and phase as `start`: without `--phase` the first
-open one. It starts one Claude Code session with Opus, the phase worktrees
-attached and the prompt `/implement-plan tasks/<slug>/<plan> phase <N>,
-unattended run` (`/implement-outline` for an outline). Every session gets the
+It takes the same document as `start`. Without `--phase` one session implements
+every open phase: a phase whose title carries no ✅ and that is not fully checked
+off. All worktrees bound to the task are attached, a phase with
+`Repositories: none` is left to the skill, and a named repository that is not
+bound stops the run before it starts. With `--phase N` it implements that phase
+with its worktrees. The session is one Claude Code session with Opus and the
+prompt `/implement-plan tasks/<slug>/<plan> all open phases, unattended run`
+(`phase <N>` in place of `all open phases` with `--phase`, `/implement-outline`
+for an outline). Every session gets the
 rules of `factory/unattended.md`: ask nothing, commit on the task branch only,
 never push or open a pull request, do not commit the task folder. The session
 needs `.claude/factory.settings.json` with a deny list; without it the run
@@ -1127,26 +1133,33 @@ the `tester-agent` tests every checkbox, with at most two rounds of correction.
 The session then runs the `Verification:` commands and the automated checkboxes
 itself. A passed phase gets one commit per repository, a section in
 `tasks/<slug>/NN-test-protocol.md` and only then ✅; manual checkboxes stay
-unchecked. A phase that does not pass stays open with its changes uncommitted.
-Without those words the skills wait for you as before.
+unchecked. A phase that does not pass stays open with its changes uncommitted,
+and no further phase starts. Without those words the skills wait for you as before.
 
 The run does not start, and ends with exit 2, when the sync check blocks, the
-phase already carries ✅ or a phase worktree has uncommitted changes. Otherwise
+phase named with `--phase` already carries ✅, no phase is open or one of the
+worktrees has uncommitted changes. Otherwise
 the state moves to `implementing`, the session is linked to the task in
 `sessions.jsonl` and the run ends with one of five outcomes:
 
 | Outcome | Meaning |
 | --- | --- |
-| `passed` | the skill reports passed, the phase title carries ✅ and the worktrees are clean |
+| `passed` | the skill reports passed, the title of every requested phase carries ✅ and the worktrees are clean |
 | `check_failed` | the skill reports failed, or reports passed without ✅ or with uncommitted changes |
 | `session_failed` | the session failed, or the skill reports that it is blocked |
-| `timeout` | the session ran for 120 minutes, not counting the wait for quota |
+| `timeout` | 120 minutes passed without a new ✅, or 30 minutes without any output; the reason names which |
 | `quota` | the usage limit resets later than 300 minutes of waiting; the reset time is named if known |
+
+Both limits leave out the wait for quota. The session limit starts again with
+every ✅, which the script reads every 15 seconds and once more after the session
+ended, so a long plan can run for hours while it makes progress. The result
+names the phases that got their ✅ in this run, also when a later one failed.
 
 The exit code is 0 for `passed` and 1 for the other four. With `--json` stdout
 holds only the result and the report goes to stderr. The log of each session
 lies under `~/.local/state/agentic-toolkit/runs/`, outside every repository,
-because it holds the output of the commands the session ran.
+because it holds the output of the commands the session ran. Its last line names
+the longest time without output (`longestSilenceMinutes`).
 
 ## Approvals, Updates and Conflicts
 
@@ -1293,10 +1306,12 @@ terminals, Windows consoles and macOS is untested.
 
 ### Unreleased
 
-- **`task.ts run <slug> [--phase N] [--json]` implements a phase unattended.**
-  It starts one Claude Code session with the implement skill and reports
-  `passed`, `check_failed`, `session_failed`, `timeout` or `quota`. Setup now
-  installs `.agentic-toolkit/bin/factory/` with `task.ts`.
+- **`task.ts run <slug> [--phase N] [--json]` implements a plan unattended.**
+  It starts one Claude Code session with the implement skill for all open phases,
+  or for one with `--phase`, and reports `passed`, `check_failed`,
+  `session_failed`, `timeout` or `quota`. A session ends after 120 minutes
+  without a new ✅ or 30 minutes without output, waits for quota not counted.
+  Setup now installs `.agentic-toolkit/bin/factory/` with `task.ts`.
 - **`implement-plan` and `implement-outline` work without a person.** With
   `unattended run` in the prompt a new role, `tester-agent`, tests what the
   `implementer-agent` built, and the skill commits, writes

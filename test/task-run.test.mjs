@@ -55,9 +55,9 @@ function run(played, ...args) {
   return spawnSync(process.execPath, [join(ws.docs, ".agentic-toolkit/bin/task.ts"), "run", SLUG, ...args], { cwd: ws.docs, encoding: "utf8", env });
 }
 
-/** The result of a run that started, as --json prints it. */
-function outcome(played, expected, exit = expected === "passed" ? 0 : 1) {
-  const done = run(played, "--phase", "1", "--json");
+/** The result of a run that started, as --json prints it; phase null: all open phases. */
+function outcome(played, expected, { phase = 1, exit = expected === "passed" ? 0 : 1 } = {}) {
+  const done = run(played, ...(phase === null ? [] : ["--phase", String(phase)]), "--json");
   assert.equal(done.status, exit, done.stderr + done.stdout);
   const value = JSON.parse(done.stdout);
   assert.equal(done.stdout, `${JSON.stringify(value)}\n`, "stdout holds the result only");
@@ -129,7 +129,7 @@ describe("task.ts run: the session", { skip: process.platform === "win32" }, () 
   });
 
   test("without --json a person reads the report and the outcome", () => {
-    const done = run([...commit(), mark(), answer("passed")]);
+    const done = run([...commit(), mark(), answer("passed")], "--phase", "1");
     assert.equal(done.status, 0, done.stderr + done.stdout);
     assert.match(done.stdout, /^task run: order-export, phase 1 "Export endpoint" of 05-plan-order-export\.md$/m);
     assert.match(done.stdout, /^task run: order-export: passed, phases done: 1$/m);
@@ -178,6 +178,63 @@ describe("task.ts run: the session", { skip: process.platform === "win32" }, () 
   });
 });
 
+const BOTH = DONE.replace("## Phase 2", "## ✅ Phase 2").replaceAll("- [ ] Tests pass", "- [x] Tests pass");
+const addDirs = () => claudeArgs().flatMap((item, index, all) => (all[index - 1] === "--add-dir" ? [item] : []));
+const inService = () => {
+  const path = ws.worktree("service-b");
+  return [{ write: [join(path, "ui.txt"), "button\n"] }, { run: ["git", "-C", path, "add", "-A"] },
+    { run: ["git", "-C", path, "commit", "-q", "-m", "ui"] }];
+};
+
+describe("task.ts run: all open phases", { skip: process.platform === "win32" }, () => {
+  let serviceBase;
+  before(() => { serviceBase = git(ws.worktree("service-b"), ["rev-parse", "HEAD"], ws.env); });
+  beforeEach(() => {
+    git(ws.worktree("service-b"), ["reset", "-q", "--hard", serviceBase], ws.env);
+    git(ws.worktree("service-b"), ["clean", "-qfd"], ws.env);
+  });
+
+  test("two open phases in two repositories: both worktrees, both phases", () => {
+    const value = outcome([...commit(), mark(), ...inService(), mark(BOTH), answer("passed")], "passed", { phase: null });
+    assert.deepEqual(value.phases, [1, 2]);
+    assert.equal(flag("-p"), `/implement-plan tasks/${SLUG}/${PLAN_NAME} all open phases, unattended run`);
+    assert.equal(flag("--name"), `${SLUG}: implement`);
+    assert.deepEqual(addDirs(), [code(), ws.worktree("service-b")]);
+    assert.equal(JSON.parse(readFileSync(sessionsPath(), "utf8")).step, "implement");
+    const call = parsePrompt(flag("-p"));
+    assert.deepEqual([call.target, call.step, call.phase], [SLUG, "implement", undefined]);
+  });
+
+  test("a person reads which phases run and which are done", () => {
+    const done = run([mark(), answer("failed", "Phase 2: npm test fails.")]);
+    assert.equal(done.status, 1, done.stderr + done.stdout);
+    assert.match(done.stdout, /^task run: order-export, phases 1, 2 of 05-plan-order-export\.md$/m);
+    assert.match(done.stdout, /^ {2}phase 1 done$/m);
+    assert.match(done.stdout, /^task run: order-export: check_failed, phases done: 1$/m);
+  });
+
+  test("a failed second phase keeps the first; passed needs every open phase marked", () => {
+    const failed = outcome([...commit(), mark(), answer("failed", "Phase 2: npm test fails.")], "check_failed", { phase: null });
+    assert.deepEqual([failed.phases, failed.reason], [[1], "Phase 2: npm test fails."]);
+    git(ws.docs, ["checkout", "-q", "--", "."], ws.env);
+    const claimed = outcome([mark(), answer("passed")], "check_failed", { phase: null });
+    assert.equal(claimed.reason, "the skill reported passed, but phase 2 has no check mark in its title");
+  });
+
+  test("only open phases count: a marked and a checked off one are left out", () => {
+    writeFileSync(planPath(), `${DONE}\n## Phase 3: Docs\n\nRepositories: product-a\n\n- [x] Written\n`);
+    const value = outcome([mark(BOTH), answer("passed")], "passed", { phase: null });
+    assert.deepEqual(value.phases, [2]);
+  });
+
+  test("a phase with Repositories: none does not stop the run", () => {
+    const none = "\n## Phase 3: Roll out\n\nRepositories: none\n\n- [ ] Done\n";
+    writeFileSync(planPath(), PLAN + none);
+    const value = outcome([mark(`${BOTH}${none}`), answer("blocked", "Phase 3: needs a person.")], "session_failed", { phase: null });
+    assert.deepEqual(value.phases, [1, 2]);
+  });
+});
+
 describe("task.ts run: a run that does not start", { skip: process.platform === "win32" }, () => {
   function refused(reason, ...args) {
     const status = readFileSync(statusPath(), "utf8");
@@ -188,6 +245,18 @@ describe("task.ts run: a run that does not start", { skip: process.platform === 
     assert.equal(existsSync(sessionsPath()), false);
     assert.equal(readFileSync(statusPath(), "utf8"), status);
   }
+
+  test("without --phase: no open phase, a repository that is not bound, changes in any worktree", () => {
+    writeFileSync(planPath(), BOTH);
+    refused(/every plan phase is checked off/);
+    writeFileSync(planPath(), PLAN.replace("product-a, service-b", "product-a, other"));
+    refused(/phase 2 of .* names other, not bound to the task/);
+    writeFileSync(planPath(), PLAN);
+    const left = join(ws.worktree("service-b"), "left.txt");
+    writeFileSync(left, "x\n");
+    refused(new RegExp(`uncommitted changes in ${ws.worktree("service-b")}`));
+    rmSync(left);
+  });
 
   test("a phase with the check mark, changes in a worktree, a missing worktree", () => {
     writeFileSync(planPath(), DONE);
@@ -215,7 +284,7 @@ describe("task.ts run: plan or outline", { skip: process.platform === "win32" },
     assert.equal(flag("-p"), `/implement-plan tasks/${SLUG}/${PLAN_NAME} phase 1, unattended run`);
 
     rmSync(planPath());
-    const done = run([{ write: [outlinePath(), DONE] }, ...commit(), answer("passed")], "--json");
+    const done = run([{ write: [outlinePath(), DONE] }, ...commit(), answer("passed")], "--phase", "1", "--json");
     assert.equal(done.status, 0, done.stderr + done.stdout);
     assert.equal(flag("-p"), `/implement-outline tasks/${SLUG}/${OUTLINE_NAME} phase 1, unattended run`);
     assert.deepEqual(JSON.parse(done.stdout).phases, [1]);
