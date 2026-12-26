@@ -1,6 +1,6 @@
 # agentic-toolkit
 
-`agentic-toolkit` installs portable task workflows (skills) and six agent roles
+`agentic-toolkit` installs portable task workflows (skills) and seven agent roles
 into a Git repository for Claude Code CLI, Copilot in VS Code, or Codex CLI. It
 also installs a small script that starts each task in its own Git worktree.
 Setup starts from a missing or empty folder as well as from an existing
@@ -74,7 +74,7 @@ apply are left out:
    working copies, detected in the real checkout created in the previous step;
    see [Worktree Bootstrap](#worktree-bootstrap).
 6. **Toolkit files**: new files are summarized by area (for example "27 skills,
-   6 roles, 4 settings files, 2 scripts"; more than five new files) and
+   7 roles, 4 settings files, 2 scripts"; more than five new files) and
    `Show the details?` lists them on request. Every change of an existing file
    is shown as a diff with before/after SHA-256 hashes and needs its own
    approval; then confirm `Write these toolkit files now?`. Any other answer
@@ -259,11 +259,12 @@ escape sequences. Every step has a flag, so all flows also run with
 | Copilot in VS Code | `.github/skills/<name>/` | `.github/agents/<name>.agent.md` | `.github/worktrees/` |
 | Codex CLI | `.agents/skills/<name>/` | `.codex/agents/<name>.toml` | `.codex/worktrees/` |
 
-Setup installs 27 skills (including `setup-worktree`) and six roles, 85
-generated files per host (Claude Code also gets `use-task`: 28 skills, 86
-files); with `--no-worktree` it installs 26 skills (84 files, 85 for Claude Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
-see [Hosts and Limits](#hosts-and-limits)); Copilot and Codex role files carry
-none. In addition:
+Setup installs 27 skills (including `setup-worktree`) and seven roles, 87
+generated files per host (Claude Code also gets `use-task`: 28 skills, 88
+files); with `--no-worktree` it installs 26 skills (86 files, 87 for Claude
+Code). Claude Code role files carry a `model` default (`haiku` or `sonnet`,
+except `implementer-agent`, see [Hosts and Limits](#hosts-and-limits)); Copilot
+and Codex role files carry none. In addition:
 
 | File | Shared or personal | Content |
 | --- | --- | --- |
@@ -1118,8 +1119,16 @@ unattended run` (`/implement-outline` for an outline). Every session gets the
 rules of `factory/unattended.md`: ask nothing, commit on the task branch only,
 never push or open a pull request, do not commit the task folder. The session
 needs `.claude/factory.settings.json` with a deny list; without it the run
-ends as `session_failed`. The implement skills do not yet have rules of their
-own for a run without a person.
+ends as `session_failed`.
+
+The words `unattended run` in the prompt switch on the section "Unattended Run"
+of both implement skills. For each phase the `implementer-agent` implements and
+the `tester-agent` tests every checkbox, with at most two rounds of correction.
+The session then runs the `Verification:` commands and the automated checkboxes
+itself. A passed phase gets one commit per repository, a section in
+`tasks/<slug>/NN-test-protocol.md` and only then ✅; manual checkboxes stay
+unchecked. A phase that does not pass stays open with its changes uncommitted.
+Without those words the skills wait for you as before.
 
 The run does not start, and ends with exit 2, when the sync check blocks, the
 phase already carries ✅ or a phase worktree has uncommitted changes. Otherwise
@@ -1257,7 +1266,8 @@ The generated files follow each host's documented format; see
 source. No host has been runtime-tested. Role tool restrictions are described in
 the role text only and are not emitted as host metadata. Claude Code role files
 carry a model alias as a default (`haiku` for the search roles, `sonnet` for
-analysis, review and implementation); the host configuration can override it,
+analysis, review and testing; `implementer-agent` carries none and uses the
+session model); the host configuration can override it,
 and whether Claude Code honors it at runtime is untested. Copilot and Codex
 role files carry no model setting and use the session model. The session-title
 convention is `<task-slug>: <work-step>`; hosts without a verified rename
@@ -1287,6 +1297,12 @@ terminals, Windows consoles and macOS is untested.
   It starts one Claude Code session with the implement skill and reports
   `passed`, `check_failed`, `session_failed`, `timeout` or `quota`. Setup now
   installs `.agentic-toolkit/bin/factory/` with `task.ts`.
+- **`implement-plan` and `implement-outline` work without a person.** With
+  `unattended run` in the prompt a new role, `tester-agent`, tests what the
+  `implementer-agent` built, and the skill commits, writes
+  `NN-test-protocol.md` and sets ✅. Without it both skills behave as before.
+- **`implementer-agent` uses the session model** instead of `sonnet`, also
+  outside `task.ts run`.
 - **`task.ts start` and `run` also read structure outlines.** A task without a
   plan opens its latest outline with `/implement-outline`.
 - **`task.ts list` shows the pull request of a task's branch.** A task bound to

@@ -27,7 +27,8 @@ The suites under `test/` cover:
   registered in every profile, have no baseline files, and are added to the
   expected file set from `core/skills`. The baseline counts are 72 files for
   the default selection and 73 with `setup-worktree` (the CLI default); the
-  expected counts add the files of the added skills. The Claude Code roles in
+  expected counts add the files of the added skills, of the reference files in
+  `ADDED_REFERENCES` and of the roles in `ADDED_ROLES`. The Claude Code roles in
   `EXPECTED_ROLE_DEVIATIONS` differ from the baseline only by their added
   `model` line; without it they match byte for byte. Every other file,
   including all references and the Copilot and Codex roles, stays

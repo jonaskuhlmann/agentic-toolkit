@@ -1,7 +1,6 @@
 ---
 name: "implementer-agent"
 description: "Implements technical plans from tasks/<task-slug>/. Follows approved implementation plans phase by phase with verification."
-model_tier: "standard"
 tool_access: ["read", "edit", "search", "shell", "todo", "skill"]
 ---
 
