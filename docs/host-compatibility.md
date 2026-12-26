@@ -139,7 +139,7 @@ agent to read it in each worktree before the first edit and to run the plan's
 
 | Environment | Status |
 | --- | --- |
-| Linux, Bun 1.3.3, Git | Tested by `bun test --timeout 60000` (automated) |
+| Linux, Bun 1.3.3, Git | Tested by `bun run test` (automated) |
 | Windows | Untested; home location uses the OS home directory (`%USERPROFILE%`), bootstrap commands run through the shell so `.cmd` shims such as `npm` resolve |
 | macOS | Untested |
 | Other Bun versions | Untested; `engines.bun` requires 1.3.3 or later |

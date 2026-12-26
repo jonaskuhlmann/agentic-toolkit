@@ -1493,10 +1493,12 @@ New:
 From the root of the source repository:
 
 ```text
-bun test --timeout 60000
+bun run test
 ```
 
-It runs the `node:test` suites with Bun. Releasing to a customer is a separate,
+It runs every `node:test` file with Bun in a process of its own, at most 8 at a
+time; `TEST_JOBS` sets another number, and paths after the command run only
+these files. Releasing to a customer is a separate,
 explicitly approved step. Checks and their limits are listed in
 `docs/verification.md`.
 

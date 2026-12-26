@@ -5,8 +5,12 @@ Git, and the tests need no network: remotes in the tests are local bare reposito
 `bunx` run uses an isolated cache and an unreachable registry address.
 
 ```text
-bun test --timeout 60000
+bun run test
 ```
+
+`test/run-files.mjs` starts every test file in a process of its own, at most 8 at
+a time (`TEST_JOBS`). A file that fails, crashes or ends before its tests have run
+makes the run fail; its name and output are printed.
 
 The typecheck runs `tsc` in strict mode over `bin`, `core/bin` and `lib`, in CI
 on every pull request. Its dependencies are pinned in `typecheck/`, apart from the package, so
@@ -97,6 +101,8 @@ The suites under `test/` cover:
   unchanged, a repository target that proposes `single`, the clone of the
   Primary Repository and an unreachable Primary Repository URL (AC-01–AC-03,
   AC-06–AC-08, AC-15).
+- `run-files.test.mjs`: the runner itself, with a red, a crashing, an early ending
+  and a missing file.
 - `e2e-flow.test.mjs`: the flow after stage 1: bootstrap detection in the
   cloned checkout, the remote default branch and `--primary-repo URL#BRANCH`,
   the first commit (only for repositories created in the run; one commit after
