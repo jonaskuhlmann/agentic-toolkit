@@ -226,8 +226,8 @@ All defaults include the approved `show-me` owner, copied byte-for-byte from
 shared core with its `disable-model-invocation: true` setting. Inclusion is not
 evidence of host enforcement of that setting or successful browser opening;
 its inherited `Bash(open ...)` example remains untested on each host. The
-default contains 27 skills and six roles (85 files); with `--no-worktree` it
-contains 26 skills (84 files). Claude Code alone adds `use-task` (28 skills, 86
+default contains 29 skills and six roles (94 files); with `--no-worktree` it
+contains 28 skills (93 files). Claude Code alone adds `use-task` (30 skills, 95
 files), because only it has a session id to link. `configure-workspaces` uses only the existing
 local preferences and authorized external CLI maintenance route. Native
 workflow behavior remains untested on all hosts.
