@@ -54,7 +54,14 @@ this skill.
 3. Carry out each step for real: run the command, call the program, look at the
    result. Reading the code alone is no evidence. Use disposable copies, and
    never change production data or send anything to other people.
-4. Give each checkbox one result:
+4. Do not run the whole suite (the command that runs every test of a
+   repository). The main session runs it once before the commit. Give a checkbox
+   that asks for it no result and name it under "Left to the main session".
+5. Do not repeat a check with a deliberate fault. Read the evidence in the
+   implementer's report: the fault, the command and the output that shows the
+   test failing. Missing evidence for a check that a checkbox asks for is
+   `failed`.
+6. Give each checkbox one result:
    - `passed`: you saw the expected result.
    - `failed`: you saw something else, or the step could not be carried out.
    - `open`: the test needs real data, a sign-in or a stage environment, and
@@ -73,6 +80,9 @@ task folder.
 
 ### Failures
 - [checkbox]: [what you saw and where], or "none"
+
+### Left to the main session
+- [checkbox that asks for the whole suite], or "none"
 ```
 
 ## Execution Mode

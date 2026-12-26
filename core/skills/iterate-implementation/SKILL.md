@@ -89,7 +89,7 @@ this skill.
 5. **Apply the Fix** :
    - if the fix is clear or the user has accept one of your proposed solutions, make the changes
    - make the changes
-   - run testing and linting
+   - run linting and the test files of the fix; when they are green, run the whole suite once before the commit
 
 6. **Update the user**
    - Respond following the template exactly. Include next steps for verification.

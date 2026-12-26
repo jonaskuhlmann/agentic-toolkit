@@ -99,8 +99,10 @@ further phase; earlier phases keep their commit and their ✅.
 
    Pass no model override: the role uses the model of this session.
 3. Delegate the test to the `tester-agent`, a separate subagent: name the plan
-   or outline, the phase and its worktrees. It reports every checkbox of the
-   phase as `passed`, `failed` or `open`, each with evidence. It changes no code
+   or outline, the phase and its worktrees, and pass on what the
+   `implementer-agent` reported about checks with a deliberate fault. It reports
+   every checkbox of the phase as `passed`, `failed` or `open`, each with
+   evidence, except those that ask for the whole suite. It changes no code
    and commits nothing. Manual tests are always run by the `tester-agent`, never
    by you or the `implementer-agent`.
 4. If a checkbox is `failed`, give the failures to the `implementer-agent` with
@@ -108,9 +110,13 @@ further phase; earlier phases keep their commit and their ✅.
    Do at most 2 rounds of correction and new test.
 5. Run every command of the phase's `Verification:` list and every automated
    checkbox yourself, in the worktrees. Automated are all checkboxes of the
-   phase that do not stand under a Manual Verification heading. Send the full
+   phase that do not stand under a Manual Verification heading. The whole suite
+   (the command that runs every test of a repository) comes last, only when the
+   `tester-agent` reports no `failed` checkbox and every other command is green.
+   Run it once for each commit, also if several checkboxes name it. Send the full
    output to a temporary file outside the worktrees and the task folder. Keep
-   one line for a green command; read the errors of a red one.
+   one line for a green command; read the errors of a red one. A red command
+   counts as a `failed` checkbox: go back to step 4 while a round is left.
 
    The phase passes when the `tester-agent` reports no `failed` checkbox and
    every command and automated checkbox is green. If it does not pass, write the
@@ -192,9 +198,12 @@ Carefully review the implementer agent's output:
 Run any automated verification that the implementer agent may have missed or that you can perform:
 
 - Build commands
-- Test suites
 - Linting/formatting checks
 - Any other automated verification mentioned in the plan
+
+The implementer agent runs only the test files of its phase. When these and the
+checks above are green, run the whole suite once and tick its checkbox if it is
+green. Do not repeat it before the commit unless the code has changed since.
 
 ### 4. Report to Human
 
