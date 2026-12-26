@@ -546,7 +546,7 @@ describe("no test run twice", () => {
     for (const name of ["implement-plan", "implement-outline"]) {
       includesAll(flat("skills", name, "SKILL.md"), ["are green, run the whole suite once", "Do not repeat it before the commit unless the code has changed since"]);
     }
-    includesAll(flat("skills", "iterate-implementation", "SKILL.md"), ["the test files of the fix; when they are green, run the whole suite once before the commit"]);
+    includesAll(flat("skills", "iterate-implementation", "SKILL.md"), ["the test files of the fix; when they are green, run the whole suite after all phases done"]);
   });
 
   test("a test is checked with a deliberate fault at most once, outside the worktree, and the tester reads the evidence", () => {
