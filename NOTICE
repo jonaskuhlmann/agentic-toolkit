@@ -16,3 +16,15 @@ Attribution notice of the original work:
 Changes: the task workflows and agent roles were restructured as portable
 skills, extended, and generated for Claude Code, Copilot in VS Code and
 Codex CLI.
+
+The skills okf-generate and okf-consume are modified copies from the Open
+Knowledge Format repository
+(https://github.com/open-knowledge-format/open-knowledge-format).
+Attribution notice of the original work:
+
+  Copyright 2026 Google LLC
+
+  Licensed under the Apache License, Version 2.0.
+
+Changes: the SKILL.md files put the bundle's own rules first and add a search
+for existing concepts. Their references and scripts are unchanged.

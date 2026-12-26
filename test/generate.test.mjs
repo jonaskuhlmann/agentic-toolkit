@@ -119,11 +119,11 @@ const REMOVED_FILES = [
   "describe-pr/scripts/inject-walkthrough-diffs.sh",
 ];
 
-// Skills added after the baseline (BA test flow): none of their files is in the
+// Skills added after the baseline (BA test flow, Open Knowledge Format): none of their files is in the
 // manifest, so they are excluded from the byte-identity comparison and added to
 // the expected file set from their core source. Every entry must be registered
 // in each host profile.
-const ADDED_SKILLS = ["create-test-plan", "run-acceptance"];
+const ADDED_SKILLS = ["create-test-plan", "run-acceptance", "okf-generate", "okf-consume"];
 
 // Skills only one host gets: use-task needs the session id of Claude Code.
 const HOST_ONLY_SKILLS = { "claude-code": ["use-task"] };
